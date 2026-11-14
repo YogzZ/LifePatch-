@@ -1028,6 +1028,8 @@ export async function initPopupApp({
     if (settingsStatusMsg) settingsStatusMsg.textContent = '';
 
     void refreshChromeAiUi();
+    const dialogBody = settingsDialog?.querySelector?.('.lp-dialog-body');
+    if (dialogBody) dialogBody.scrollTop = 0;
   }
 
   function hydrateArchiveDialog() {
@@ -1512,6 +1514,14 @@ export async function initPopupApp({
 
   settingAiProvider?.addEventListener('change', () => {
     void refreshChromeAiUi();
+    const nextProvider = settingAiProvider?.value || 'off';
+    const revealedBox =
+      nextProvider === 'openai-compatible'
+        ? settingsByokBox
+        : nextProvider === 'chrome-builtin'
+          ? settingsChromeAiBox
+          : null;
+    revealedBox?.scrollIntoView?.({ block: 'nearest' });
   });
 
   // User-gesture Chrome AI download (no await before LanguageModel.create via downloadChromeAIModel)

@@ -288,6 +288,24 @@ test('popup/popup.css obeys all MV3, token, layout, anchor, and motion invariant
   assert.match(css, /@media\s*\(\s*prefers-reduced-motion:\s*no-preference\s*\)/);
   assert.match(css, /@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/);
   assert.doesNotMatch(css, /\*\s*\{[^}]*animation-duration:\s*0\.01ms/s);
+
+  // 9. Popup expansion & viewport-bounded dialog flex layout (prevents clipping in 440px-520px popup)
+  assert.match(
+    css,
+    /:has\(#settings-dialog\[open\],\s*#archive-dialog\[open\]\)[^{]*\{[^}]*min-height:\s*520px;/s
+  );
+  assert.doesNotMatch(css, /max-height:\s*492px;/);
+  assert.doesNotMatch(css, /max-height:\s*390px;/);
+  assert.match(css, /dialog\.lp-dialog\s*\{[^}]*max-height:\s*calc\(100dvh\s*-\s*16px\);/s);
+  assert.match(
+    css,
+    /dialog\.lp-dialog\[open\]\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s
+  );
+  assert.match(
+    css,
+    /dialog\.lp-dialog\s*>\s*form\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*min-height:\s*0;/s
+  );
+  assert.match(css, /\.lp-dialog-body\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/s);
 });
 
 test('component source files have zero innerHTML and include mandatory attributes', () => {

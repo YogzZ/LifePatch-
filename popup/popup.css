@@ -141,6 +141,16 @@ body {
   flex-direction: column;
 }
 
+html:has(#settings-dialog[open], #archive-dialog[open]),
+body:has(#settings-dialog[open], #archive-dialog[open]),
+.lp-app:has(#settings-dialog[open], #archive-dialog[open]) {
+  min-height: 520px;
+}
+
+body:has(dialog.lp-dialog[open]) {
+  overflow-y: hidden;
+}
+
 .lp-view {
   display: flex;
   flex-direction: column;
@@ -1033,9 +1043,11 @@ body {
  * =======================================================*/
 
 dialog.lp-dialog {
-  width: calc(100% - 24px);
-  max-width: 336px;
-  max-height: 492px;
+  inset: 0;
+  width: calc(100% - 20px);
+  max-width: 340px;
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
   margin: auto;
   padding: 0;
   border: 1px solid var(--lp-border);
@@ -1043,6 +1055,20 @@ dialog.lp-dialog {
   background-color: var(--lp-bg-card);
   color: var(--lp-text-primary);
   box-shadow: var(--lp-shadow-float);
+  overflow: hidden;
+}
+
+dialog.lp-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.lp-dialog > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
   overflow: hidden;
 }
 
@@ -1174,8 +1200,9 @@ dialog[open],
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
   gap: 8px;
-  padding: 12px 14px;
+  padding: 9px 14px;
   border-bottom: 1px solid var(--lp-border);
 }
 
@@ -1189,26 +1216,31 @@ dialog[open],
 .lp-dialog-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px 14px;
-  max-height: 390px;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(100vh - 110px);
+  max-height: calc(100dvh - 110px);
+  gap: 10px;
+  padding: 10px 14px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .lp-dialog-footer {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-shrink: 0;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 9px 14px;
   border-top: 1px solid var(--lp-border);
 }
 
 .lp-settings-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-bottom: 10px;
+  gap: 7px;
+  padding-bottom: 9px;
   border-bottom: 1px solid var(--lp-border);
 }
 
@@ -1261,6 +1293,10 @@ dialog[open],
   color: var(--lp-text-secondary);
 }
 
+.lp-ai-status:empty {
+  display: none;
+}
+
 .lp-dialog-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1310,7 +1346,7 @@ dialog[open],
 .lp-pruning-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0;
 }
 
 /* =========================================================
