@@ -37,6 +37,33 @@ To keep the MVP laser-focused while leaving clean expansion seams:
    - **v1 Ships with One Complete Bilingual Pack**: `desk-buddy` (**Clear-Eyed Dry Wit · Desk Buddy** in English / **通透冷幽默 · 办公桌搭子** in 简体中文), while [data/voice-packs/index.js](../data/voice-packs/index.js) exposes `gentle-moss` and `zen-blade` preview slots marked *Coming Soon*.
    - Language follows the browser UI language automatically (`'auto'`, via `_locales/{en,zh_CN}/messages.json`, `engine/i18n.js`, and `data/locales/ui.js`) or can be overridden explicitly (`'en'` / `'zh'`) in Settings.
 
+### 1.4 Competitive Landscape & Differentiation
+
+> Based on public store listings and third-party reviews as of 2026-11; competitors have not been hands-on tested. Re-verify before using this for external positioning.
+
+| Category | Representative products | Approach |
+| :--- | :--- | :--- |
+| Pet-based self-care | Finch | A virtual bird grows as you complete goals, log moods, and write reflections |
+| Tap-based mood logging | Daylio | No-writing mood + activity taps, streaks and charts; mobile only |
+| Guided journaling | Stoic | Structured prompts with mood tracking; writing-heavy |
+| Browser intention / dashboard | Momentum, Zentral, PurposeTab, CoreBoard | New-tab or popup daily intention, habits, and journaling; Zentral pairs a morning focus with an evening reflection |
+| Distraction blocking | Intention, Mindlessly, Focus Mode | Intercept distracting sites and ask for an intention first; requires reading visited URLs |
+
+Every individual LifePatch feature exists somewhere. The differentiation is the combination and the voice:
+
+1. **Logs direction, not mood**: the five capsules record where the day moved relative to the seed (`progress` / `firefighting` / `drift` / `avoid` / `recharge`), separating "tired but fulfilled" from "empty after avoiding", which a single mood score merges.
+2. **Turns logs into a next step**: mood loggers show patterns without acting on them, and journals leave the conclusion to the user. LifePatch returns one physical `<= 5`-minute micro-patch per day.
+3. **Questions the goal, not the user**: habit tools assume the goal is right and a miss is the user's failure. The pruning note suspects the goal itself after repeated friction and offers shrink / reschedule / replant exits.
+4. **Zero penalty, zero streaks**: no streak counters (unlike Daylio or streak-centric extensions) and no "don't disappoint your pet" emotional leverage (unlike Finch).
+5. **Workplace-safe**: designed to pass as a minimal calendar widget instead of a cute pet app.
+6. **Narrowest privacy boundary**: no host permissions, never reads pages, all data local, on-device AI optional; distraction blockers must read every visited URL to work.
+7. **Interrupts autopilot during work**: cooldown-paced light nudges, instead of an always-visible new tab that fades into the background or a phone app separated from the desk.
+
+**Known weaknesses**:
+- The combination is easy to copy; the moat is voice-pack writing quality and methodological consistency, which makes card personalization and expansion ([PLAN.md](PLAN.md) P2) a core competitive investment.
+- Weaker emotional stickiness than pet-based apps by design, so retention depends on a fast, accurate payoff ([PLAN.md](PLAN.md) P1).
+- Desktop-only: evenings and weekends, when patterns like late-night revenge scrolling happen, are largely out of reach.
+
 ---
 
 ## 2. Cybernetic Loop & Methodology Mapping
