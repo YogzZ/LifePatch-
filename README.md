@@ -151,4 +151,5 @@ lifepatch/
 | **Product Specification** | [docs/PRODUCT.md](docs/PRODUCT.md) | [docs/zh/PRODUCT.md](docs/zh/PRODUCT.md) |
 | **Technical Architecture** | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | [docs/zh/ARCHITECTURE.md](docs/zh/ARCHITECTURE.md) |
 | **Cybernetic Methodology** | [docs/METHODOLOGY.md](docs/METHODOLOGY.md) | [docs/zh/METHODOLOGY.md](docs/zh/METHODOLOGY.md) |
+| **Iteration Plan** | [docs/PLAN.md](docs/PLAN.md) | [docs/zh/PLAN.md](docs/zh/PLAN.md) |
 | **Engineering Guardrails** | [AGENTS.md](AGENTS.md) | — |

@@ -151,4 +151,5 @@ lifepatch/
 | **产品规格与词包** | [docs/PRODUCT.md](../PRODUCT.md) | [docs/zh/PRODUCT.md](PRODUCT.md) |
 | **技术架构规范** | [docs/ARCHITECTURE.md](../ARCHITECTURE.md) | [docs/zh/ARCHITECTURE.md](ARCHITECTURE.md) |
 | **控制论方法论** | [docs/METHODOLOGY.md](../METHODOLOGY.md) | [docs/zh/METHODOLOGY.md](METHODOLOGY.md) |
+| **产品力迭代计划** | [docs/PLAN.md](../PLAN.md) | [docs/zh/PLAN.md](PLAN.md) |
 | **工程开发守则** | [AGENTS.md](../../AGENTS.md) | — |
