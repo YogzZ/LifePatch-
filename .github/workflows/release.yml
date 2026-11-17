@@ -1,0 +1,52 @@
+# Publishes a GitHub Release with a packaged extension zip whenever a
+# version tag (e.g. v0.1.0) is pushed. The tag must match manifest.json.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check tag matches manifest version
+        id: version
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          MANIFEST_VERSION="$(node -p "require('./manifest.json').version")"
+          if [ "${TAG#v}" != "${MANIFEST_VERSION}" ]; then
+            echo "::error::Tag ${TAG} does not match manifest.json version ${MANIFEST_VERSION}"
+            exit 1
+          fi
+          echo "version=${MANIFEST_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify extension and run tests
+        run: node scripts/verify-extension.mjs
+
+      - name: Package extension
+        run: |
+          mkdir -p dist
+          zip -r -X "dist/lifepatch-${{ steps.version.outputs.version }}.zip" \
+            manifest.json _locales icons background data engine popup \
+            -x '*.DS_Store'
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "dist/lifepatch-${{ steps.version.outputs.version }}.zip" \
+            --title "LifePatch ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag
