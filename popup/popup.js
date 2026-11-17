@@ -5,6 +5,7 @@
  * Strictly zero innerHTML; all dynamic content uses textContent and createElement.
  */
 
+import { t } from '../data/locales/ui.js';
 import { getVoicePack, listVoicePacks } from '../data/voice-packs/index.js';
 import {
   checkChromeAIAvailability,
@@ -12,6 +13,7 @@ import {
   generateDailyPatchNote,
   warmUpChromeAISession,
 } from '../engine/ai-bridge.js';
+import { resolveLocale, toHtmlLang } from '../engine/i18n.js';
 import {
   acknowledgeYesterdayPatch,
   applyPruningAction,
@@ -31,7 +33,7 @@ import {
   getLocalToday,
   toEpochMs,
 } from '../engine/time.js';
-import { installPopoverHintFallback, renderHerbariumBranch } from './components/herbarium-branch.js';
+import { renderHerbariumBranch } from './components/herbarium-branch.js';
 import { createSproutSprite, triggerSpriteMood } from './components/sprout-sprite.js';
 
 const VIEW_IDS = Object.freeze({
@@ -111,6 +113,86 @@ function clearElement(el) {
   el.textContent = '';
 }
 
+function getElementsWithAttr(doc, attrName) {
+  const matches = [];
+  const root = doc?.documentElement || doc?.body;
+  const visit = (node) => {
+    if (!node) return;
+    if (
+      (typeof node.hasAttribute === 'function' && node.hasAttribute(attrName)) ||
+      (typeof node.getAttribute === 'function' && node.getAttribute(attrName) !== null)
+    ) {
+      matches.push(node);
+    }
+    const children = node.children;
+    if (children && typeof children.length === 'number') {
+      for (let i = 0; i < children.length; i += 1) {
+        visit(children[i]);
+      }
+    }
+  };
+  if (root) {
+    visit(root);
+    if (matches.length > 0) {
+      return matches;
+    }
+  }
+  if (typeof doc?.querySelectorAll === 'function') {
+    return [...doc.querySelectorAll(`[${attrName}]`)];
+  }
+  return matches;
+}
+
+/**
+ * Apply localized text, placeholders, ARIA labels, titles, and HTML lang attributes to the Popup DOM.
+ * Only sets textContent on leaf elements without child elements to preserve nested inputs and icons.
+ * @param {Document} doc
+ * @param {string} locale
+ */
+export function applyLocaleToDocument(doc, locale) {
+  if (!doc) return;
+  const htmlLang = toHtmlLang(locale);
+  doc.documentElement?.setAttribute?.('lang', htmlLang);
+
+  try {
+    doc.title = t(locale, 'appTitle');
+  } catch {
+    // Ignore read-only document stubs
+  }
+
+  doc.getElementById?.('patch-reflection')?.setAttribute?.('lang', htmlLang);
+  doc.getElementById?.('patch-micro-text')?.setAttribute?.('lang', htmlLang);
+
+  for (const el of getElementsWithAttr(doc, 'data-i18n')) {
+    const key = el.getAttribute?.('data-i18n');
+    if (!key) continue;
+    if (!el.children || el.children.length === 0) {
+      el.textContent = t(locale, key);
+    }
+  }
+
+  for (const el of getElementsWithAttr(doc, 'data-i18n-placeholder')) {
+    const key = el.getAttribute?.('data-i18n-placeholder');
+    if (key) {
+      el.setAttribute?.('placeholder', t(locale, key));
+    }
+  }
+
+  for (const el of getElementsWithAttr(doc, 'data-i18n-aria-label')) {
+    const key = el.getAttribute?.('data-i18n-aria-label');
+    if (key) {
+      el.setAttribute?.('aria-label', t(locale, key));
+    }
+  }
+
+  for (const el of getElementsWithAttr(doc, 'data-i18n-title')) {
+    const key = el.getAttribute?.('data-i18n-title');
+    if (key) {
+      el.setAttribute?.('title', t(locale, key));
+    }
+  }
+}
+
 function formatDateDots(dateStr) {
   return String(dateStr || '').replaceAll('-', '.');
 }
@@ -186,13 +268,15 @@ export async function initPopupApp({
     throw new Error('initPopupApp requires a Document');
   }
 
-  installPopoverHintFallback(doc);
   installDialogClosedByFallback(doc);
   installInvokerCommandFallback(doc);
 
+  let activeLocale = resolveLocale({ globalScope });
   const storageOpts = () => ({
     ...(storageArea ? { storageArea } : {}),
     now: nowFn(),
+    locale: activeLocale,
+    globalScope,
   });
 
   // DOM references
@@ -271,6 +355,7 @@ export async function initPopupApp({
   // Dialogs
   const settingsDialog = doc.getElementById('settings-dialog');
   const settingsForm = doc.getElementById('settings-form');
+  const settingLanguage = doc.getElementById('setting-language');
   const settingFirstNudge = doc.getElementById('setting-first-nudge');
   const settingClearNudgeBtn = doc.getElementById('setting-clear-nudge-btn');
   const settingCooldown = doc.getElementById('setting-cooldown');
@@ -317,6 +402,12 @@ export async function initPopupApp({
 
   // Mutable session UI state (ephemeral to open popup window only; persisted data lives in storage.js)
   let appState = await reconcileDayRollover(storageOpts());
+  activeLocale = resolveLocale({
+    preferredLanguage: appState.userSettings?.language,
+    globalScope,
+  });
+  applyLocaleToDocument(doc, activeLocale);
+
   let currentViewId = null;
   let activeNoteDate = null;
   let replantContext = null; // null | { mode: 'settings' | 'pruning', date?: string }
@@ -327,6 +418,13 @@ export async function initPopupApp({
   let lastEchoIndexByState = {};
   let cooldownIntervalId = null;
 
+  function resolveActiveLocale(settings = appState?.userSettings) {
+    return resolveLocale({
+      preferredLanguage: settings?.language,
+      globalScope,
+    });
+  }
+
   function announce(message) {
     if (announcerEl) {
       announcerEl.textContent = String(message || '');
@@ -334,7 +432,10 @@ export async function initPopupApp({
   }
 
   function getActiveVoicePack() {
-    return getVoicePack(appState?.seedProfile?.voicePack || selectedOnboardingPackId || 'desk-buddy');
+    return getVoicePack(
+      appState?.seedProfile?.voicePack || selectedOnboardingPackId || 'desk-buddy',
+      activeLocale
+    );
   }
 
   function clearMorphClasses() {
@@ -419,11 +520,14 @@ export async function initPopupApp({
   }
 
   function renderOnboardingControls() {
-    const packs = listVoicePacks();
-    const activePack = getVoicePack(selectedOnboardingPackId);
+    const packs = listVoicePacks(activeLocale);
+    const activePack = getVoicePack(selectedOnboardingPackId, activeLocale);
 
     if (onboardingModeTag) {
-      onboardingModeTag.textContent = replantContext ? '换种新心愿' : '词包 v1';
+      onboardingModeTag.textContent = t(
+        activeLocale,
+        replantContext ? 'onboardingTagReplant' : 'onboardingTagNew'
+      );
     }
     if (onboardingCancelBtn) {
       onboardingCancelBtn.hidden = !replantContext;
@@ -458,7 +562,7 @@ export async function initPopupApp({
           nameSpan.textContent = pack.name;
           const badge = doc.createElement('span');
           badge.className = 'lp-tag';
-          badge.textContent = '当前内置';
+          badge.textContent = t(activeLocale, 'voicePackBadgeCurrent');
           head.appendChild(nameSpan);
           head.appendChild(badge);
 
@@ -483,7 +587,7 @@ export async function initPopupApp({
           nameSpan.textContent = pack.name;
           const badge = doc.createElement('span');
           badge.className = 'lp-tag';
-          badge.textContent = '敬请期待';
+          badge.textContent = t(activeLocale, 'voicePackBadgeSoon');
           head.appendChild(nameSpan);
           head.appendChild(badge);
 
@@ -494,7 +598,7 @@ export async function initPopupApp({
           btn.appendChild(head);
           btn.appendChild(preview);
           btn.addEventListener('click', () => {
-            const msg = '首版先由办公桌搭子陪你，更多词包即将开放';
+            const msg = t(activeLocale, 'voicePackSoonHint');
             if (voicePackHintEl) {
               voicePackHintEl.textContent = msg;
               voicePackHintEl.hidden = false;
@@ -641,12 +745,17 @@ export async function initPopupApp({
     const primaryCount = todayPrimaryLogs.length;
 
     if (checkinSeedVision) {
-      checkinSeedVision.textContent = `心愿：${seedProfile.vision}`;
+      checkinSeedVision.textContent = t(activeLocale, 'checkinWishPrefix', {
+        vision: seedProfile.vision,
+      });
     }
 
     if (waterDotsEl) {
       const filledCount = Math.min(3, primaryCount);
-      waterDotsEl.setAttribute('aria-label', `今日浇水进度 ${filledCount}/3`);
+      waterDotsEl.setAttribute(
+        'aria-label',
+        t(activeLocale, 'checkinWaterProgressAria', { count: filledCount })
+      );
       const dots = waterDotsEl.querySelectorAll('.lp-water-dot');
       dots.forEach((dot, idx) => {
         dot.classList?.toggle('is-filled', idx < filledCount);
@@ -658,7 +767,9 @@ export async function initPopupApp({
     if (yesterdayPatchBar && yesterdayPatchText && yesterdayPatchCheckbox) {
       if (pendingYesterday?.microPatch) {
         yesterdayPatchBar.hidden = false;
-        yesterdayPatchText.textContent = `昨日留的小补丁：${pendingYesterday.microPatch}`;
+        yesterdayPatchText.textContent = t(activeLocale, 'yesterdayPatchText', {
+          microPatch: pendingYesterday.microPatch,
+        });
         yesterdayPatchCheckbox.checked = Boolean(pendingYesterday.acked);
       } else {
         yesterdayPatchBar.hidden = true;
@@ -691,6 +802,7 @@ export async function initPopupApp({
       renderHerbariumBranch(herbariumMount, {
         dailySummaries: summaries,
         dailyNotes,
+        locale: activeLocale,
         onSelectNote: (note) => {
           void openPatchNoteInView(note, { morphSeal: false });
         },
@@ -701,31 +813,45 @@ export async function initPopupApp({
 
     // Cooldown vs active check-in form
     const cooldownUntil = runtimeState?.cooldownUntilEpochMs;
-    const remainingText =
-      primaryCount > 0 && primaryCount < 3 && typeof cooldownUntil === 'number' && cooldownUntil > nowMs
-        ? formatCooldownRemaining(cooldownUntil, nowMs)
-        : '';
+    const isCooldownActive =
+      primaryCount > 0 &&
+      primaryCount < 3 &&
+      typeof cooldownUntil === 'number' &&
+      Number.isFinite(cooldownUntil) &&
+      cooldownUntil > nowMs;
+    const remainingText = isCooldownActive
+      ? formatCooldownRemaining(cooldownUntil, nowMs, activeLocale)
+      : '';
 
-    const inCooldown = Boolean(remainingText);
+    const inCooldown = Boolean(isCooldownActive && remainingText);
 
     if (checkinForm && cooldownPanel) {
       checkinForm.hidden = inCooldown;
       cooldownPanel.hidden = !inCooldown;
 
       if (inCooldown && cooldownTimerText) {
-        cooldownTimerText.textContent = `再过 ${remainingText} 可浇下一瓢`;
+        cooldownTimerText.textContent = t(activeLocale, 'cooldownTimerText', {
+          remaining: remainingText,
+        });
         stopCooldownTicker();
         if (typeof globalScope.setInterval === 'function') {
           cooldownIntervalId = globalScope.setInterval(() => {
             const currentNowMs = toEpochMs(nowFn());
-            const updatedText = formatCooldownRemaining(cooldownUntil, currentNowMs);
+            if (!Number.isFinite(cooldownUntil) || cooldownUntil <= currentNowMs) {
+              stopCooldownTicker();
+              renderCheckinView();
+              return;
+            }
+            const updatedText = formatCooldownRemaining(cooldownUntil, currentNowMs, activeLocale);
             if (!updatedText) {
               stopCooldownTicker();
               renderCheckinView();
               return;
             }
             if (cooldownTimerText) {
-              cooldownTimerText.textContent = `再过 ${updatedText} 可浇下一瓢`;
+              cooldownTimerText.textContent = t(activeLocale, 'cooldownTimerText', {
+                remaining: updatedText,
+              });
             }
           }, 30_000);
           if (cooldownIntervalId && typeof cooldownIntervalId.unref === 'function') {
@@ -735,8 +861,10 @@ export async function initPopupApp({
       } else {
         stopCooldownTicker();
         if (checkinSubmitBtn) {
-          checkinSubmitBtn.textContent =
-            primaryCount >= 3 ? '再记一笔（自由补水） →' : '浇这瓢水 →';
+          checkinSubmitBtn.textContent = t(
+            activeLocale,
+            primaryCount >= 3 ? 'checkinSubmitBonus' : 'checkinSubmitPrimary'
+          );
         }
       }
     }
@@ -747,11 +875,11 @@ export async function initPopupApp({
       openPatchSealBtn.hidden = !unlocked;
       if (unlocked) {
         if (todayNote?.patchAccepted === 'accepted') {
-          openPatchSealBtn.textContent = '今日心愿签 · 已领约定';
+          openPatchSealBtn.textContent = t(activeLocale, 'patchSealAccepted');
         } else if (todayNote?.openedAt != null) {
-          openPatchSealBtn.textContent = '今日心愿签 · 再看看';
+          openPatchSealBtn.textContent = t(activeLocale, 'patchSealRevisit');
         } else {
-          openPatchSealBtn.textContent = '今日心愿签已结出 · 翻开';
+          openPatchSealBtn.textContent = t(activeLocale, 'patchSealReady');
         }
       }
     }
@@ -776,7 +904,10 @@ export async function initPopupApp({
     activeNoteDate = note.date;
 
     if (patchDayBadge) {
-      patchDayBadge.textContent = `Day ${note.dayNumber || 1} · ${formatDateDots(note.date)}`;
+      patchDayBadge.textContent = t(activeLocale, 'patchDayBadge', {
+        dayNumber: note.dayNumber || 1,
+        date: formatDateDots(note.date),
+      });
     }
     if (patchPruningBadge) {
       patchPruningBadge.hidden = !note.isPruningNote;
@@ -805,13 +936,13 @@ export async function initPopupApp({
       if (note.patchAccepted === 'accepted') {
         if (patchDecisionButtons) patchDecisionButtons.hidden = true;
         if (patchDecisionBadge) {
-          patchDecisionBadge.textContent = '✓ 已收下这个小约定';
+          patchDecisionBadge.textContent = t(activeLocale, 'patchBadgeAccepted');
           patchDecisionBadge.hidden = false;
         }
       } else if (note.patchAccepted === 'skipped') {
         if (patchDecisionButtons) patchDecisionButtons.hidden = true;
         if (patchDecisionBadge) {
-          patchDecisionBadge.textContent = '今日已选：明天随缘';
+          patchDecisionBadge.textContent = t(activeLocale, 'patchBadgeSkipped');
           patchDecisionBadge.hidden = false;
         }
       } else {
@@ -823,40 +954,47 @@ export async function initPopupApp({
 
     const voicePack = getActiveVoicePack();
     const pruningTemplate = voicePack?.pruningCards?.[note.triggerId];
+    const templateShrinkHint =
+      pruningTemplate?.shrinkHint && !pruningTemplate.shrinkHint.includes('{')
+        ? pruningTemplate.shrinkHint
+        : '';
     const shrinkLabel =
       note.shrinkSuggestion ||
       note.shrinkHint ||
-      pruningTemplate?.shrinkHint ||
-      '把最小动作再减半到 2–3 分钟';
+      templateShrinkHint ||
+      t(activeLocale, 'pruneShrinkFallback');
     const rescheduleLabel =
       note.rescheduleHint ||
       pruningTemplate?.rescheduleHint ||
-      '换一个精力更稳的提醒时段';
+      t(activeLocale, 'pruneRescheduleFallback');
     const replantLabel =
       note.replantHint ||
       pruningTemplate?.replantHint ||
-      '把当前心愿温和封存，换一颗新种子';
+      t(activeLocale, 'pruneReplantFallback');
 
     if (pruneShrinkBtn) {
-      pruneShrinkBtn.textContent = `✂️ 剪轻一点（${shrinkLabel}）`;
+      pruneShrinkBtn.textContent = t(activeLocale, 'pruneShrinkBtn', { hint: shrinkLabel });
     }
     if (pruneRescheduleBtn) {
-      pruneRescheduleBtn.textContent = `🌤️ 挪个向阳处（${rescheduleLabel}）`;
+      pruneRescheduleBtn.textContent = t(activeLocale, 'pruneRescheduleBtn', {
+        hint: rescheduleLabel,
+      });
     }
     if (pruneReplantBtn) {
-      pruneReplantBtn.textContent = `🌱 坦诚换种（${replantLabel}）`;
+      pruneReplantBtn.textContent = t(activeLocale, 'pruneReplantBtn', { hint: replantLabel });
     }
 
     if (note.pruningActionTaken) {
       if (patchPruningButtons) patchPruningButtons.hidden = true;
       if (pruneDoneBadge) {
-        const doneTextMap = {
-          shrink: '✓ 已把每日小步剪轻',
-          reschedule: '✓ 已挪到更顺手的提醒时段',
-          replant: '✓ 已诚实封存旧种子并开启新篇',
-          dismissed: '已先保持原样，未来 5 天内不再打扰',
+        const doneKeyMap = {
+          shrink: 'pruneDoneShrink',
+          reschedule: 'pruneDoneReschedule',
+          replant: 'pruneDoneReplant',
+          dismissed: 'pruneDoneDismissed',
         };
-        pruneDoneBadge.textContent = doneTextMap[note.pruningActionTaken] || '✓ 已记录修枝调整';
+        const doneKey = doneKeyMap[note.pruningActionTaken] || 'pruneDoneFallback';
+        pruneDoneBadge.textContent = t(activeLocale, doneKey);
         pruneDoneBadge.hidden = false;
       }
     } else {
@@ -877,7 +1015,10 @@ export async function initPopupApp({
         return latest.todayNote;
       }
 
-      const voicePack = getVoicePack(latest.seedProfile?.voicePack || 'desk-buddy');
+      const voicePack = getVoicePack(
+        latest.seedProfile?.voicePack || 'desk-buddy',
+        activeLocale
+      );
       const generated = await generateDailyPatchNote({
         seedProfile: latest.seedProfile,
         checkInLogs: latest.checkInLogs,
@@ -886,6 +1027,7 @@ export async function initPopupApp({
         userSettings: latest.userSettings,
         todayDate,
         voicePack,
+        locale: activeLocale,
         baseSession: warmedBaseSession,
         globalScope,
         fetchImpl,
@@ -931,14 +1073,19 @@ export async function initPopupApp({
 
     // Prepare busy placeholder while AI/local note is generated
     if (patchDayBadge) {
-      patchDayBadge.textContent = `Day ${Math.max(1, appState.memoryDigest?.totalActiveDays || 1)} · ${formatDateDots(getLocalToday(nowFn()))}`;
+      patchDayBadge.textContent = t(activeLocale, 'patchDayBadge', {
+        dayNumber: Math.max(1, appState.memoryDigest?.totalActiveDays || 1),
+        date: formatDateDots(getLocalToday(nowFn())),
+      });
     }
     if (patchPruningBadge) patchPruningBadge.hidden = true;
-    if (patchAphorismHeading) patchAphorismHeading.textContent = '今日心愿签';
+    if (patchAphorismHeading) {
+      patchAphorismHeading.textContent = t(activeLocale, 'patchLoadingTitle');
+    }
     if (patchSubnote) patchSubnote.textContent = '';
     if (patchReflection) {
       patchReflection.setAttribute('aria-busy', 'true');
-      patchReflection.textContent = '小芽精正在整理今天的轨迹…';
+      patchReflection.textContent = t(activeLocale, 'patchLoadingReflection');
     }
     if (patchMicroText) {
       patchMicroText.setAttribute('aria-busy', 'true');
@@ -966,7 +1113,7 @@ export async function initPopupApp({
     if (appState.userSettings?.aiProvider !== 'chrome-builtin') return null;
     try {
       const packId = appState.seedProfile?.voicePack || 'desk-buddy';
-      warmedBaseSession = await warmUpChromeAISession(packId, globalScope);
+      warmedBaseSession = await warmUpChromeAISession(packId, globalScope, activeLocale);
       return warmedBaseSession;
     } catch {
       return null;
@@ -985,35 +1132,36 @@ export async function initPopupApp({
       return;
     }
 
-    chromeAiStatusText.textContent = '正在检测 Chrome 内置本地模型状态…';
+    chromeAiStatusText.textContent = t(activeLocale, 'chromeAiStatusChecking');
     if (chromeAiProgress) chromeAiProgress.hidden = true;
     if (chromeAiDownloadBtn) chromeAiDownloadBtn.hidden = true;
 
-    const status = await checkChromeAIAvailability(globalScope);
+    const status = await checkChromeAIAvailability(globalScope, activeLocale);
     if (status === 'available') {
-      chromeAiStatusText.textContent = 'Chrome 内置本地模型已就绪（离线可用）';
+      chromeAiStatusText.textContent = t(activeLocale, 'chromeAiStatusAvailable');
       if (chromeAiDownloadBtn) chromeAiDownloadBtn.hidden = true;
       if (chromeAiProgress) chromeAiProgress.hidden = true;
     } else if (status === 'downloadable') {
-      chromeAiStatusText.textContent = '检测到可启用端侧本地模型，请点击下方按钮手动下载。';
+      chromeAiStatusText.textContent = t(activeLocale, 'chromeAiStatusDownloadable');
       if (chromeAiDownloadBtn) {
         chromeAiDownloadBtn.hidden = false;
         chromeAiDownloadBtn.disabled = false;
       }
     } else if (status === 'downloading') {
-      chromeAiStatusText.textContent = '本地模型正在下载中，可点击下方按钮追踪进度。';
+      chromeAiStatusText.textContent = t(activeLocale, 'chromeAiStatusDownloading');
       if (chromeAiDownloadBtn) {
         chromeAiDownloadBtn.hidden = false;
         chromeAiDownloadBtn.disabled = false;
       }
     } else {
-      chromeAiStatusText.textContent = '当前环境暂不支持 Chrome LanguageModel，将自动静默回退至本地词包。';
+      chromeAiStatusText.textContent = t(activeLocale, 'chromeAiStatusUnavailable');
       if (chromeAiDownloadBtn) chromeAiDownloadBtn.hidden = true;
     }
   }
 
   function hydrateSettingsDialog() {
     const settings = appState.userSettings || {};
+    if (settingLanguage) settingLanguage.value = settings.language || 'auto';
     if (settingFirstNudge) settingFirstNudge.value = settings.firstNudgeTime ?? '09:30';
     if (settingCooldown) settingCooldown.value = String(settings.cooldownMinutes ?? 150);
     if (settingJitter) settingJitter.checked = settings.enableJitter !== false;
@@ -1043,7 +1191,7 @@ export async function initPopupApp({
       if (notes.length === 0) {
         const empty = doc.createElement('p');
         empty.className = 'lp-field-hint';
-        empty.textContent = '还没有结出心愿签，每天浇满 3 瓢水就会在这里存成标本。';
+        empty.textContent = t(activeLocale, 'archiveNotesEmpty');
         archiveNotesList.appendChild(empty);
       } else {
         for (const note of notes) {
@@ -1053,11 +1201,18 @@ export async function initPopupApp({
           const head = doc.createElement('div');
           head.className = 'lp-archive-item-head';
           const dateSpan = doc.createElement('span');
-          dateSpan.textContent = `Day ${note.dayNumber || 1} · ${formatDateDots(note.date)}${note.isPruningNote ? ' · 修枝' : ''}`;
+          const pruningSuffix = note.isPruningNote
+            ? t(activeLocale, 'herbariumPruningSuffix')
+            : '';
+          dateSpan.textContent = t(activeLocale, 'herbariumMetaLine', {
+            dayNum: note.dayNumber || 1,
+            date: formatDateDots(note.date),
+            pruningSuffix,
+          });
           const openBtn = doc.createElement('button');
           openBtn.type = 'button';
           openBtn.className = 'lp-btn-link';
-          openBtn.textContent = '翻阅';
+          openBtn.textContent = t(activeLocale, 'archiveNoteReadBtn');
           openBtn.addEventListener('click', () => {
             archiveDialog?.close?.();
             void openPatchNoteInView(note, { morphSeal: false });
@@ -1072,7 +1227,7 @@ export async function initPopupApp({
           const meta = doc.createElement('p');
           meta.className = 'lp-archive-item-meta';
           meta.textContent = note.microPatch
-            ? `微补丁：${note.microPatch}`
+            ? t(activeLocale, 'archiveNoteMicroPrefix', { microPatch: note.microPatch })
             : note.subNote || '';
 
           item.appendChild(head);
@@ -1088,7 +1243,7 @@ export async function initPopupApp({
       if (archivedSeeds.length === 0) {
         const empty = doc.createElement('p');
         empty.className = 'lp-field-hint';
-        empty.textContent = '树洞里暂时空空的，放下的旧心愿会安静躺在这里。';
+        empty.textContent = t(activeLocale, 'archiveSeedsEmpty');
         archiveSeedsList.appendChild(empty);
       } else {
         for (const seed of archivedSeeds) {
@@ -1100,7 +1255,7 @@ export async function initPopupApp({
           const dateSpan = doc.createElement('span');
           dateSpan.textContent = formatEpochAsLocalDate(seed.archivedAt);
           const reasonSpan = doc.createElement('span');
-          reasonSpan.textContent = seed.reason || '已诚实放下';
+          reasonSpan.textContent = seed.reason || t(activeLocale, 'archiveDefaultReason');
           head.appendChild(dateSpan);
           head.appendChild(reasonSpan);
 
@@ -1142,13 +1297,13 @@ export async function initPopupApp({
       try {
         const granted = await permissionPromise;
         if (!granted) {
-          const deniedMsg = '未获得该域名访问权限，暂未保存 BYOK 配置';
+          const deniedMsg = t(activeLocale, 'settingsPermissionDenied');
           if (settingsStatusMsg) settingsStatusMsg.textContent = deniedMsg;
           announce(deniedMsg);
           return;
         }
       } catch {
-        const errMsg = '请求域名权限失败，请确认接口地址后重试';
+        const errMsg = t(activeLocale, 'settingsPermissionError');
         if (settingsStatusMsg) settingsStatusMsg.textContent = errMsg;
         announce(errMsg);
         return;
@@ -1157,9 +1312,15 @@ export async function initPopupApp({
 
     await updateUserSettings(settingsPatch, storageOpts());
     await refreshState();
+    const prevLocale = activeLocale;
+    activeLocale = resolveActiveLocale(appState.userSettings);
+    applyLocaleToDocument(doc, activeLocale);
     await notifyServiceWorker({ type: 'LP_SYNC_ALARMS' }, globalScope.chrome);
 
-    if (appState.userSettings?.aiProvider !== 'chrome-builtin' && warmedBaseSession) {
+    if (
+      (appState.userSettings?.aiProvider !== 'chrome-builtin' || activeLocale !== prevLocale) &&
+      warmedBaseSession
+    ) {
       try {
         await warmedBaseSession.destroy?.();
       } catch {
@@ -1169,8 +1330,19 @@ export async function initPopupApp({
     }
 
     settingsDialog?.close?.();
-    renderCheckinView();
-    announce('设置已保存');
+    if (!appState.seedProfile || currentViewId === VIEW_IDS.ONBOARDING) {
+      renderOnboardingControls();
+    }
+    if (appState.seedProfile) {
+      renderCheckinView();
+    }
+    if (currentViewId === VIEW_IDS.PATCH_NOTE && activeNoteDate) {
+      const note = appState.dailyNotes?.[activeNoteDate] || appState.todayNote;
+      if (note) {
+        renderPatchNoteContent(note);
+      }
+    }
+    announce(t(activeLocale, 'settingsSavedAnnounce'));
   }
 
   function bindImeSafeEnter(inputEl, onEnterSubmit) {
@@ -1206,9 +1378,21 @@ export async function initPopupApp({
     const antiVision = antiVisionInput?.value.trim() || '';
 
     const validations = [
-      { el: visionInput, ok: Boolean(vision), msg: '请先写一句你想推进的心愿' },
-      { el: leverInput, ok: Boolean(dailyLever), msg: '请填写每天 5 分钟就能碰一下的最小动作' },
-      { el: antiVisionInput, ok: Boolean(antiVision), msg: '请选择或填写最容易拉回原地的老套路' },
+      {
+        el: visionInput,
+        ok: Boolean(vision),
+        msg: t(activeLocale, 'onboardingAnnounceVisionRequired'),
+      },
+      {
+        el: leverInput,
+        ok: Boolean(dailyLever),
+        msg: t(activeLocale, 'onboardingAnnounceLeverRequired'),
+      },
+      {
+        el: antiVisionInput,
+        ok: Boolean(antiVision),
+        msg: t(activeLocale, 'onboardingAnnounceAntiVisionRequired'),
+      },
     ];
 
     let firstInvalid = null;
@@ -1242,13 +1426,19 @@ export async function initPopupApp({
           {
             date: replantContext.date,
             action: 'replant',
-            newSeedInput: { ...seedInput, archiveReason: '已诚实放下' },
+            newSeedInput: {
+              ...seedInput,
+              archiveReason: t(activeLocale, 'archiveDefaultReason'),
+            },
           },
           storageOpts()
         );
       } else if (replantContext?.mode === 'settings') {
         await saveSeedProfile(
-          { ...seedInput, archiveReason: '主动重启新种子' },
+          {
+            ...seedInput,
+            archiveReason: t(activeLocale, 'archiveReplantReason'),
+          },
           storageOpts()
         );
       } else {
@@ -1262,7 +1452,7 @@ export async function initPopupApp({
       renderCheckinView();
       triggerSpriteMood(checkinSpriteEl, 'progress', 460);
       await switchView(VIEW_IDS.CHECKIN);
-      announce('心愿种子已埋进土里');
+      announce(t(activeLocale, 'onboardingAnnouncePlanted'));
     } finally {
       if (onboardingSubmitBtn) onboardingSubmitBtn.disabled = false;
     }
@@ -1302,7 +1492,7 @@ export async function initPopupApp({
     const state = checkedRadio?.value || '';
     if (!state) {
       stateCapsulesEl?.setAttribute('aria-invalid', 'true');
-      announce('请先选一枚最贴近此刻的状态胶囊');
+      announce(t(activeLocale, 'checkinAnnounceStateRequired'));
       return;
     }
     stateCapsulesEl?.removeAttribute('aria-invalid');
@@ -1345,8 +1535,8 @@ export async function initPopupApp({
       renderCheckinView();
       announce(
         result.unlockedDailyNote
-          ? '已完成今日第 3 瓢水，折角心愿签已结出'
-          : `已记录今日第 ${result.todayPrimaryCount} 瓢水`
+          ? t(activeLocale, 'checkinAnnounceUnlocked')
+          : t(activeLocale, 'checkinAnnounceLogged', { count: result.todayPrimaryCount })
       );
     } finally {
       if (checkinSubmitBtn) checkinSubmitBtn.disabled = false;
@@ -1377,7 +1567,7 @@ export async function initPopupApp({
     if (bonusNoteInput) bonusNoteInput.value = '';
     if (bonusDetails) bonusDetails.open = false;
     renderCheckinView();
-    announce('已记入今日记忆流');
+    announce(t(activeLocale, 'bonusAnnounceSaved'));
   });
 
   // Open today's folded seal
@@ -1400,7 +1590,7 @@ export async function initPopupApp({
     await refreshState();
     if (updated) renderPatchNoteContent(updated);
     renderCheckinView();
-    announce('已收下这个明日小约定');
+    announce(t(activeLocale, 'patchAnnounceAccepted'));
   });
 
   skipPatchBtn?.addEventListener('click', async () => {
@@ -1409,7 +1599,7 @@ export async function initPopupApp({
     await refreshState();
     if (updated) renderPatchNoteContent(updated);
     renderCheckinView();
-    announce('已选择明天随缘');
+    announce(t(activeLocale, 'patchAnnounceSkipped'));
   });
 
   // Pruning note 3+1 repair actions
@@ -1452,7 +1642,7 @@ export async function initPopupApp({
     );
     await refreshState();
     if (result.dailyNote) renderPatchNoteContent(result.dailyNote);
-    announce('已先保持原样，未来 5 天内不再打扰');
+    announce(t(activeLocale, 'pruneAnnounceDismissed'));
   });
 
   pruningForm?.addEventListener('submit', async (event) => {
@@ -1475,7 +1665,7 @@ export async function initPopupApp({
       pruningDialog?.close?.();
       if (result.dailyNote) renderPatchNoteContent(result.dailyNote);
       renderCheckinView();
-      announce('已把每日最小动作剪轻');
+      announce(t(activeLocale, 'pruneAnnounceShrunk'));
       return;
     }
 
@@ -1495,7 +1685,7 @@ export async function initPopupApp({
       await notifyServiceWorker({ type: 'LP_SYNC_ALARMS' }, globalScope.chrome);
       pruningDialog?.close?.();
       if (result.dailyNote) renderPatchNoteContent(result.dailyNote);
-      announce('已调整提醒时段与冷却节奏');
+      announce(t(activeLocale, 'pruneAnnounceRescheduled'));
     }
   });
 
@@ -1531,14 +1721,19 @@ export async function initPopupApp({
       chromeAiProgress.value = 0;
     }
     if (chromeAiDownloadBtn) chromeAiDownloadBtn.disabled = true;
-    if (chromeAiStatusText) chromeAiStatusText.textContent = '正在启动本地模型下载…';
+    if (chromeAiStatusText) {
+      chromeAiStatusText.textContent = t(activeLocale, 'chromeAiStatusStarting');
+    }
 
     downloadChromeAIModel({
       globalScope,
+      locale: activeLocale,
       onProgress(ratio) {
         if (chromeAiProgress) chromeAiProgress.value = ratio;
         if (chromeAiStatusText) {
-          chromeAiStatusText.textContent = `本地模型下载中：${Math.round(ratio * 100)}%`;
+          chromeAiStatusText.textContent = t(activeLocale, 'chromeAiStatusProgress', {
+            percent: Math.round(ratio * 100),
+          });
         }
       },
     })
@@ -1550,13 +1745,15 @@ export async function initPopupApp({
         }
         if (chromeAiProgress) chromeAiProgress.hidden = true;
         if (chromeAiDownloadBtn) chromeAiDownloadBtn.hidden = true;
-        if (chromeAiStatusText) chromeAiStatusText.textContent = 'Chrome 内置本地模型下载完成，已就绪';
-        announce('Chrome 内置本地模型已就绪');
+        if (chromeAiStatusText) {
+          chromeAiStatusText.textContent = t(activeLocale, 'chromeAiStatusDownloadDone');
+        }
+        announce(t(activeLocale, 'chromeAiAnnounceReady'));
       })
       .catch(() => {
         if (chromeAiDownloadBtn) chromeAiDownloadBtn.disabled = false;
         if (chromeAiStatusText) {
-          chromeAiStatusText.textContent = '下载未完成，稍后可重试，期间仍可使用本地精品词包。';
+          chromeAiStatusText.textContent = t(activeLocale, 'chromeAiStatusDownloadFailed');
         }
       });
   });
@@ -1565,6 +1762,8 @@ export async function initPopupApp({
   // ZERO await statements inside this handler before calling chrome.permissions.request(...)!
   settingsForm?.addEventListener('submit', (event) => {
     event.preventDefault();
+    const rawLanguage = settingLanguage?.value || 'auto';
+    const language = rawLanguage === 'en' || rawLanguage === 'zh' ? rawLanguage : 'auto';
     const aiProvider = settingAiProvider?.value || 'off';
     const firstNudgeTime = settingFirstNudge?.value.trim() || '';
     const cooldownRaw = Number(settingCooldown?.value || 150);
@@ -1586,8 +1785,9 @@ export async function initPopupApp({
       } catch {
         settingByokEndpoint?.setAttribute('aria-invalid', 'true');
         settingByokEndpoint?.focus?.();
-        if (settingsStatusMsg) settingsStatusMsg.textContent = '请填写合法的 HTTPS 接口地址';
-        announce('请填写合法的 HTTPS 接口地址');
+        const invalidMsg = t(activeLocale, 'byokEndpointInvalidAnnounce');
+        if (settingsStatusMsg) settingsStatusMsg.textContent = invalidMsg;
+        announce(invalidMsg);
         return;
       }
 
@@ -1596,25 +1796,32 @@ export async function initPopupApp({
       if (parsedUrl.protocol !== 'https:' && !(parsedUrl.protocol === 'http:' && isLocalhost)) {
         settingByokEndpoint?.setAttribute('aria-invalid', 'true');
         settingByokEndpoint?.focus?.();
-        if (settingsStatusMsg) settingsStatusMsg.textContent = 'BYOK 接口必须使用 HTTPS 协议';
-        announce('BYOK 接口必须使用 HTTPS 协议');
+        const httpsMsg = t(activeLocale, 'byokEndpointHttpsError');
+        if (settingsStatusMsg) settingsStatusMsg.textContent = httpsMsg;
+        announce(httpsMsg);
         return;
       }
 
       if (!model || !apiKey) {
-        if (settingsStatusMsg) settingsStatusMsg.textContent = '请填写模型名称与 API Key';
-        announce('请填写模型名称与 API Key');
+        const missingMsg = t(activeLocale, 'byokMissingFieldsError');
+        if (settingsStatusMsg) settingsStatusMsg.textContent = missingMsg;
+        announce(missingMsg);
         return;
       }
 
       settingByokEndpoint?.removeAttribute('aria-invalid');
-      if (!isLocalhost && typeof chrome !== 'undefined' && typeof chrome?.permissions?.request === 'function') {
-        const originPattern = `${parsedUrl.origin}/*`;
+      if (typeof chrome !== 'undefined' && typeof chrome?.permissions?.request === 'function') {
+        // Local endpoints request the port-less pattern declared in optional_host_permissions,
+        // which Chrome matches on every port (e.g. Ollama on :11434, LM Studio on :1234).
+        const originPattern = isLocalhost
+          ? `${parsedUrl.protocol}//${parsedUrl.hostname}/*`
+          : `${parsedUrl.origin}/*`;
         permissionPromise = chrome.permissions.request({ origins: [originPattern] });
       }
     }
 
     const settingsPatch = {
+      language,
       firstNudgeTime,
       cooldownMinutes,
       enableJitter,
@@ -1646,9 +1853,9 @@ export async function initPopupApp({
     }
 
     if (settingsStatusMsg) {
-      settingsStatusMsg.textContent = '已生成脱敏 JSON 备份（API Key 已隐藏）';
+      settingsStatusMsg.textContent = t(activeLocale, 'settingsExportStatus');
     }
-    announce('已导出 JSON 备份');
+    announce(t(activeLocale, 'settingsExportAnnounce'));
   });
 
   settingsReplantBtn?.addEventListener('click', () => {
@@ -1670,6 +1877,21 @@ export async function initPopupApp({
     void switchView(VIEW_IDS.ONBOARDING);
   });
 
+  // Refresh when another context (the service worker's midnight alarm) rolls the day over
+  // while this popup stays open; other writes are this popup's own and already reflected.
+  const storageOnChanged = globalScope.chrome?.storage?.onChanged;
+  const onStorageChanged = (changes, areaName) => {
+    if (areaName !== 'local' || !changes?.runtimeState) return;
+    const prevDate = changes.runtimeState.oldValue?.lastReconciledDate ?? null;
+    const nextDate = changes.runtimeState.newValue?.lastReconciledDate ?? null;
+    if (prevDate === nextDate || nextDate === appState.runtimeState?.lastReconciledDate) return;
+    (async () => {
+      await refreshState();
+      if (currentViewId === VIEW_IDS.CHECKIN) renderCheckinView();
+    })().catch(() => {});
+  };
+  storageOnChanged?.addListener?.(onStorageChanged);
+
   // Initial view routing
   if (!appState.seedProfile) {
     renderOnboardingControls();
@@ -1684,11 +1906,13 @@ export async function initPopupApp({
 
   return {
     getState: () => appState,
+    getLocale: () => activeLocale,
     switchView,
     refreshState,
     renderCheckinView,
     destroy() {
       stopCooldownTicker();
+      storageOnChanged?.removeListener?.(onStorageChanged);
       try {
         warmedBaseSession?.destroy?.();
       } catch {

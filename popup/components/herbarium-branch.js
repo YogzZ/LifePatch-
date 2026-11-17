@@ -2,13 +2,13 @@
  * 21-day minimalist herbarium branch SVG and popover="hint" fruit-dot renderer.
  */
 
+import { t } from '../../data/locales/ui.js';
+import { detectBrowserLocale, normalizeLocale } from '../../engine/i18n.js';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const BRANCH_WIDTH = 312;
 const BRANCH_HEIGHT = 64;
 const MAX_ACTIVE_DAYS = 21;
-
-/** @type {WeakSet<EventTarget>} */
-const installedRoots = new WeakSet();
 
 /**
  * Round SVG/CSS coordinates cleanly to 2 decimals.
@@ -192,85 +192,19 @@ function buildLeafPath(x, y, side, isFilledLeaf) {
 }
 
 /**
- * Detect native popover="hint" support (Chrome 151+).
- * @param {Document | EventTarget | null | undefined} docLike
- * @returns {boolean}
- */
-export function supportsPopoverHint(docLike = globalThis.document) {
-  const doc = docLike && typeof /** @type {any} */ (docLike).createElement === 'function'
-    ? /** @type {Document} */ (docLike)
-    : globalThis.document;
-  if (!doc || typeof doc.createElement !== 'function') return false;
-  const probe = doc.createElement('div');
-  if (typeof probe.setAttribute === 'function') {
-    probe.setAttribute('popover', 'hint');
-  }
-  return /** @type {any} */ (probe).popover === 'hint';
-}
-
-/**
- * Install a capture-phase beforetoggle fallback that downgrades popover="hint"
- * to popover="auto" on browsers without native hint-popover support (Chrome < 151).
- * @param {EventTarget} [root]
- * @returns {() => void}
- */
-export function installPopoverHintFallback(root = globalThis.document) {
-  if (!root || typeof root.addEventListener !== 'function') {
-    return () => {};
-  }
-
-  if (installedRoots.has(root)) {
-    return () => {};
-  }
-
-  /** @param {Event} event */
-  const onBeforeToggle = (event) => {
-    const target = /** @type {HTMLElement | null} */ (event?.target ?? null);
-    if (!target || typeof target.getAttribute !== 'function' || typeof target.setAttribute !== 'function') {
-      return;
-    }
-
-    const newState = /** @type {any} */ (event).newState;
-    if (newState && newState !== 'open') return;
-    if (target.getAttribute('popover') !== 'hint') return;
-
-    const ownerDoc = target.ownerDocument || (typeof /** @type {any} */ (root).createElement === 'function' ? root : null);
-    if (/** @type {any} */ (target).popover === 'hint' && supportsPopoverHint(ownerDoc)) {
-      return;
-    }
-
-    target.setAttribute('popover', 'auto');
-    if ('popover' in target && /** @type {any} */ (target).popover !== 'auto') {
-      try {
-        /** @type {any} */ (target).popover = 'auto';
-      } catch {
-        // Ignore read-only stub implementations.
-      }
-    }
-  };
-
-  root.addEventListener('beforetoggle', onBeforeToggle, true);
-  installedRoots.add(root);
-
-  return () => {
-    root.removeEventListener('beforetoggle', onBeforeToggle, true);
-    installedRoots.delete(root);
-  };
-}
-
-/**
  * Render the 21-day geometric cubic Bezier herbarium branch and interactive fruit-dot popovers.
  * @param {Element | null | undefined} containerEl
  * @param {{
  *   dailySummaries?: Array<Record<string, any>>,
  *   dailyNotes?: Array<Record<string, any>> | Record<string, Record<string, any>>,
  *   onSelectNote?: (note: Record<string, any>) => void,
+ *   locale?: string,
  * }} [options]
  * @returns {HTMLElement | null}
  */
 export function renderHerbariumBranch(
   containerEl,
-  { dailySummaries = [], dailyNotes = [], onSelectNote } = {}
+  { dailySummaries = [], dailyNotes = [], onSelectNote, locale } = {}
 ) {
   if (!containerEl) return null;
 
@@ -278,6 +212,8 @@ export function renderHerbariumBranch(
   if (!doc || typeof doc.createElement !== 'function' || typeof doc.createElementNS !== 'function') {
     throw new TypeError('renderHerbariumBranch requires a Document with createElement and createElementNS');
   }
+
+  const resolvedLocale = locale && locale !== 'auto' ? normalizeLocale(locale) : detectBrowserLocale();
 
   clearContainer(containerEl);
 
@@ -301,8 +237,8 @@ export function renderHerbariumBranch(
     role: 'img',
     'aria-label':
       recentDays.length > 0
-        ? `最近 ${recentDays.length} 个活跃日的植物标本枝条`
-        : '尚未浇水的初始植物标本枝条',
+        ? t(resolvedLocale, 'herbariumActiveAria', { count: recentDays.length })
+        : t(resolvedLocale, 'herbariumEmptyAria'),
   });
 
   const points = computeBranchNodes(recentDays.length);
@@ -407,13 +343,20 @@ export function renderHerbariumBranch(
         anchorWrap.style.top = `${round2(fruitY - 7)}px`;
       }
 
-      const kindLabel = note.isPruningNote ? '修枝签' : '心愿签';
+      const kindLabel = t(
+        resolvedLocale,
+        note.isPruningNote ? 'herbariumNoteKindPruning' : 'herbariumNoteKindWish'
+      );
       const dotBtnAttrs = {
         type: 'button',
         class: note.isPruningNote ? 'lp-fruit-dot lp-fruit-dot--pruning' : 'lp-fruit-dot',
         interestfor: hintId,
         popovertarget: hintId,
-        'aria-label': `第 ${dayNum} 天${kindLabel}：${note.aphorism || day.date}`,
+        'aria-label': t(resolvedLocale, 'herbariumFruitAria', {
+          dayNum,
+          kind: kindLabel,
+          summary: note.aphorism || day.date,
+        }),
       };
       if (typeof day.date === 'string') {
         dotBtnAttrs['data-date'] = day.date;
@@ -439,7 +382,14 @@ export function renderHerbariumBranch(
       const cardEl = createHtmlNode(doc, 'div', { class: 'lp-hint-card' });
 
       const metaEl = createHtmlNode(doc, 'div', { class: 'lp-hint-meta' });
-      metaEl.textContent = `Day ${dayNum} · ${note.date || day.date}${note.isPruningNote ? ' · 修枝' : ''}`;
+      const pruningSuffix = note.isPruningNote
+        ? t(resolvedLocale, 'herbariumPruningSuffix')
+        : '';
+      metaEl.textContent = t(resolvedLocale, 'herbariumMetaLine', {
+        dayNum,
+        date: note.date || day.date,
+        pruningSuffix,
+      });
       cardEl.appendChild(metaEl);
 
       const aphorismEl = createHtmlNode(doc, 'p', { class: 'lp-hint-aphorism' });

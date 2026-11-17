@@ -3,6 +3,9 @@
  * Zero DOM dependencies; safe in Node.js, Service Worker, and Popup.
  */
 
+import { t } from '../data/locales/ui.js';
+import { detectBrowserLocale, normalizeLocale } from './i18n.js';
+
 const PLAIN_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const CLOCK_TIME_RE = /^(\d{1,2}):(\d{2})$/;
 const MS_PER_MINUTE = 60_000;
@@ -143,7 +146,8 @@ export function computeNextNudgeEpochMs(firstNudgeTime = '09:30', now = null) {
   const d = toLocalDate(now);
   const next = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour, minute, 0, 0);
   if (next.getTime() <= d.getTime()) {
-    next.setDate(next.getDate() + 1);
+    // Rebuild from calendar fields: setDate() would carry over an hour shifted by a DST gap.
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, hour, minute, 0, 0).getTime();
   }
   return next.getTime();
 }
@@ -171,29 +175,51 @@ export function computeCooldownReadyEpochMs({
 }
 
 /**
- * Format remaining cooldown duration in zh-CN long format, or '' if expired.
+ * Format remaining cooldown duration in localized long format ('en' or 'zh').
+ * Returns the localized ready-now label when expired, and the sub-minute label under 1 min.
  * @param {number} nextReadyEpochMs
  * @param {number} [nowMs=Date.now()]
+ * @param {string} [locale=detectBrowserLocale()]
  * @returns {string}
  */
-export function formatCooldownRemaining(nextReadyEpochMs, nowMs = Date.now()) {
-  if (!Number.isFinite(nextReadyEpochMs) || nextReadyEpochMs <= nowMs) return '';
+export function formatCooldownRemaining(
+  nextReadyEpochMs,
+  nowMs = Date.now(),
+  locale = detectBrowserLocale()
+) {
+  const lang = locale === 'auto' || locale == null ? detectBrowserLocale() : normalizeLocale(locale);
+  if (!Number.isFinite(nextReadyEpochMs) || nextReadyEpochMs <= nowMs) {
+    return t(lang, 'cooldownReadyNow');
+  }
+  const remainingMs = nextReadyEpochMs - nowMs;
+  if (remainingMs < MS_PER_MINUTE) {
+    return t(lang, 'cooldownUnderOneMinute');
+  }
+  const intlLocale = lang === 'zh' ? 'zh-CN' : 'en';
   if (typeof Temporal !== 'undefined' && typeof Intl?.DurationFormat === 'function') {
     const tz = Temporal.Now.timeZoneId();
     const now = Temporal.Instant.fromEpochMilliseconds(nowMs).toZonedDateTimeISO(tz);
     const target = Temporal.Instant.fromEpochMilliseconds(nextReadyEpochMs).toZonedDateTimeISO(tz);
     const diff = now.until(target, { largestUnit: 'hour', smallestUnit: 'minute', roundingMode: 'ceil' });
-    if (diff.sign <= 0) return '';
-    return new Intl.DurationFormat('zh-CN', { style: 'long' }).format(diff);
+    if (diff.sign <= 0) return t(lang, 'cooldownReadyNow');
+    const parts = {};
+    if (diff.hours > 0) parts.hours = diff.hours;
+    if (diff.minutes > 0) parts.minutes = diff.minutes;
+    if (!parts.hours && !parts.minutes) return t(lang, 'cooldownUnderOneMinute');
+    return new Intl.DurationFormat(intlLocale, { style: 'long' }).format(parts);
   }
-  const mins = Math.ceil((nextReadyEpochMs - nowMs) / MS_PER_MINUTE);
-  if (mins <= 0) return '';
+  const mins = Math.ceil(remainingMs / MS_PER_MINUTE);
   const hours = Math.floor(mins / 60);
   const minutes = mins % 60;
   if (typeof Intl?.DurationFormat === 'function') {
-    return new Intl.DurationFormat('zh-CN', { style: 'long' }).format({ hours, minutes });
+    const parts = {};
+    if (hours > 0) parts.hours = hours;
+    if (minutes > 0) parts.minutes = minutes;
+    return new Intl.DurationFormat(intlLocale, { style: 'long' }).format(parts);
   }
-  return hours > 0 ? (minutes > 0 ? `${hours}小时${minutes}分钟` : `${hours}小时`) : `${minutes}分钟`;
+  if (hours > 0 && minutes > 0) return t(lang, 'cooldownHoursMinutesShort', { hours, minutes });
+  if (hours > 0) return t(lang, 'cooldownHoursShort', { hours });
+  return t(lang, 'cooldownMinutesShort', { minutes });
 }
 
 /**

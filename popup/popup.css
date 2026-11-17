@@ -1,4 +1,4 @@
-/* LifePatch Popup Stylesheet — Linear + Notion AI + 单向历 Workplace-Safe Aesthetic */
+/* LifePatch Popup Stylesheet — Linear + Notion AI + One-Way Calendar Workplace-Safe Aesthetic */
 
 :root {
   /* 1. Native color scheme & control accent */
@@ -97,8 +97,8 @@
   scrollbar-width: thin;
   scrollbar-color: var(--lp-border-strong) transparent;
 
-  --lp-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-  --lp-font-serif: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --lp-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --lp-font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, "Times New Roman", "Noto Serif SC", "Songti SC", "STSong", serif;
   --lp-radius-card: 14px;
   --lp-radius-md: 10px;
   --lp-radius-sm: 8px;
@@ -211,6 +211,7 @@ body:has(dialog.lp-dialog[open]) {
   align-items: center;
   justify-content: center;
   gap: 5px;
+  max-width: 100%;
   min-height: 32px;
   padding: 6px 12px;
   border-radius: var(--lp-radius-sm);
@@ -339,6 +340,7 @@ body:has(dialog.lp-dialog[open]) {
 .lp-tag {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   padding: 2px 8px;
   border-radius: var(--lp-radius-pill);
   background-color: var(--lp-bg-subtle);
@@ -346,6 +348,7 @@ body:has(dialog.lp-dialog[open]) {
   color: var(--lp-text-secondary);
   font-size: 11px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .lp-onboarding-hero {
@@ -734,7 +737,7 @@ body:has(dialog.lp-dialog[open]) {
 .lp-capsules {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .lp-capsule {
@@ -742,7 +745,8 @@ body:has(dialog.lp-dialog[open]) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 10px;
+  max-width: 100%;
+  padding: 5px 9px;
   border-radius: var(--lp-radius-pill);
   border: 1px solid var(--lp-border-strong);
   background-color: var(--lp-bg-card);
@@ -857,9 +861,10 @@ body:has(dialog.lp-dialog[open]) {
 .lp-footer-bar {
   margin-top: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   padding-top: 4px;
 }
 
@@ -868,6 +873,7 @@ body:has(dialog.lp-dialog[open]) {
   align-items: center;
   gap: 6px;
   margin-left: auto;
+  max-width: 100%;
 }
 
 .lp-fold-seal {
@@ -875,13 +881,14 @@ body:has(dialog.lp-dialog[open]) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 12px;
+  max-width: 100%;
+  padding: 5px 10px;
   border-radius: var(--lp-radius-sm) var(--lp-radius-sm) 2px var(--lp-radius-sm);
   border: 1px solid var(--lp-accent);
   background-color: var(--lp-accent-soft);
   color: var(--lp-accent-ink);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
   box-shadow: -2px -2px 0 -1px var(--lp-bg-canvas) inset, var(--lp-shadow-sm);
@@ -1008,6 +1015,8 @@ body:has(dialog.lp-dialog[open]) {
 
 .lp-note-actions .lp-btn {
   flex: 1;
+  padding: 6px 8px;
+  text-align: center;
 }
 
 .lp-accepted-badge {
@@ -1032,6 +1041,8 @@ body:has(dialog.lp-dialog[open]) {
   width: 100%;
   justify-content: flex-start;
   text-align: left;
+  line-height: 1.35;
+  padding: 7px 10px;
 }
 
 .lp-pruning-dismiss {
@@ -1258,9 +1269,14 @@ dialog[open],
 
 .lp-settings-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px 10px;
+}
+
+.lp-settings-row .lp-btn-link {
+  flex-shrink: 0;
 }
 
 .lp-toggle-row {
@@ -1270,6 +1286,10 @@ dialog[open],
   gap: 10px;
   font-size: 12.5px;
   cursor: pointer;
+}
+
+.lp-toggle-row input[type="checkbox"] {
+  flex-shrink: 0;
 }
 
 .lp-ai-progress-wrap {

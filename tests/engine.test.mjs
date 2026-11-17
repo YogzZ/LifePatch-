@@ -131,7 +131,7 @@ function createMockVoicePack() {
 }
 
 test('engine/*.js has zero DOM references and zero toISOString calls', () => {
-  const files = ['time.js', 'storage.js', 'matcher.js'];
+  const files = ['i18n.js', 'time.js', 'storage.js', 'matcher.js'];
   for (const file of files) {
     const src = fs.readFileSync(path.join(ENGINE_DIR, file), 'utf8');
     assert.equal(/\bdocument\b/.test(src), false, `${file} must not reference document`);
@@ -206,12 +206,19 @@ test('time.js: nudge scheduling, cooldown clamping/jitter, duration formatting, 
       nowMs + 165 * 60_000
     );
 
-    assert.equal(formatCooldownRemaining(nowMs, nowMs), '');
-    assert.equal(formatCooldownRemaining(nowMs - 1000, nowMs), '');
-    assert.equal(formatCooldownRemaining(nowMs + 102 * 60_000, nowMs), '1小时42分钟');
-    assert.equal(formatCooldownRemaining(nowMs + 45 * 60_000, nowMs), '45分钟');
-    assert.equal(formatCooldownRemaining(nowMs + 120 * 60_000, nowMs), '2小时');
-    assert.equal(formatCooldownRemaining(nowMs + 30_000, nowMs), '1分钟');
+    assert.equal(formatCooldownRemaining(nowMs, nowMs, 'zh'), '现在可浇水');
+    assert.equal(formatCooldownRemaining(nowMs - 1000, nowMs, 'zh'), '现在可浇水');
+    assert.equal(formatCooldownRemaining(nowMs + 102 * 60_000, nowMs, 'zh'), '1小时42分钟');
+    assert.equal(formatCooldownRemaining(nowMs + 45 * 60_000, nowMs, 'zh'), '45分钟');
+    assert.equal(formatCooldownRemaining(nowMs + 120 * 60_000, nowMs, 'zh'), '2小时');
+    assert.equal(formatCooldownRemaining(nowMs + 30_000, nowMs, 'zh'), '不足 1 分钟');
+
+    assert.equal(formatCooldownRemaining(nowMs, nowMs, 'en'), 'Ready now');
+    assert.equal(formatCooldownRemaining(nowMs - 1000, nowMs, 'en'), 'Ready now');
+    assert.equal(formatCooldownRemaining(nowMs + 102 * 60_000, nowMs, 'en'), '1 hour, 42 minutes');
+    assert.equal(formatCooldownRemaining(nowMs + 45 * 60_000, nowMs, 'en'), '45 minutes');
+    assert.equal(formatCooldownRemaining(nowMs + 120 * 60_000, nowMs, 'en'), '2 hours');
+    assert.equal(formatCooldownRemaining(nowMs + 30_000, nowMs, 'en'), 'under 1 min');
 
     assert.equal(daysBetweenPlainDates('2026-05-01', '2026-05-06'), 5);
     assert.equal(daysBetweenPlainDates('2026-05-06', '2026-05-01'), -5);
@@ -296,7 +303,9 @@ test('time.js: Temporal code path works identically when Temporal global is pres
       Date.parse('2026-05-01T09:30:00+08:00')
     );
     const baseMs = Date.parse('2026-05-01T09:00:00+08:00');
-    assert.equal(formatCooldownRemaining(baseMs + 95 * 60_000, baseMs), '1小时35分钟');
+    assert.equal(formatCooldownRemaining(baseMs + 95 * 60_000, baseMs, 'zh'), '1小时35分钟');
+    assert.equal(formatCooldownRemaining(baseMs + 95 * 60_000, baseMs, 'en'), '1 hour, 35 minutes');
+    assert.equal(formatCooldownRemaining(baseMs, baseMs, 'en'), 'Ready now');
     assert.equal(daysBetweenPlainDates('2026-05-01', '2026-05-06'), 5);
   } finally {
     if (prevTemporal === undefined) {
@@ -660,20 +669,25 @@ test('storage.js: full lifecycle with UTC+8 rollover, cooldown, bonus logs, miss
     assert.equal(dismissedRes.dailyNote.pruningActionTaken, 'dismissed');
     assert.equal(dismissedRes.memoryDigest.lastPruningDate, '2026-05-16');
 
-    // Verify 60-active-day cap on dailyNotes
+    // Verify 60-calendar-day retention on dailyNotes (age-based, not count-based)
     const manyNotes = {};
     for (let i = 1; i <= 65; i += 1) {
       const d = addDaysToPlainDate('2026-03-01', i);
       manyNotes[d] = { date: d, aphorism: `签 ${i}` };
     }
+    manyNotes['not-a-date'] = { date: 'not-a-date', aphorism: 'kept' };
     await storageArea.set({ dailyNotes: manyNotes });
     const capped = await reconcileDayRollover({
       storageArea,
       now: new Date('2026-05-17T00:15:00+08:00'),
     });
-    assert.equal(Object.keys(capped.dailyNotes).length, 60);
+    // 2026-03-18 is exactly 60 days before 2026-05-17 and is kept; 2026-03-17 (61 days) is dropped.
+    assert.ok(capped.dailyNotes['2026-03-18']);
+    assert.equal(capped.dailyNotes['2026-03-17'], undefined);
     assert.equal(capped.dailyNotes['2026-03-02'], undefined);
     assert.ok(capped.dailyNotes['2026-05-05']);
+    assert.ok(capped.dailyNotes['not-a-date'], 'malformed keys are retained, never silently deleted');
+    assert.equal(Object.keys(capped.dailyNotes).length, 49 + 1);
 
     // Settings + redacted exportAllDataJson
     await updateUserSettings(

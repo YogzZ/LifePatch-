@@ -282,6 +282,7 @@ function scanJs(src) {
   const len = src.length;
   const noComments = [];
   const codeOnly = [];
+  const comments = [];
   const templateBraceStack = [];
   let i = 0;
   let canStartRegex = true;
@@ -332,6 +333,7 @@ function scanJs(src) {
     const next = src[i + 1];
 
     if (ch === '/' && next === '/') {
+      const startIdx = i;
       pushCommentSpace(ch);
       pushCommentSpace(next);
       i += 2;
@@ -339,10 +341,12 @@ function scanJs(src) {
         pushCommentSpace(src[i]);
         i++;
       }
+      comments.push({ line: lineNumberAt(src, startIdx), text: src.slice(startIdx, i) });
       continue;
     }
 
     if (ch === '/' && next === '*') {
+      const startIdx = i;
       pushCommentSpace(ch);
       pushCommentSpace(next);
       i += 2;
@@ -355,6 +359,7 @@ function scanJs(src) {
         pushCommentSpace(src[i + 1]);
         i += 2;
       }
+      comments.push({ line: lineNumberAt(src, startIdx), text: src.slice(startIdx, i) });
       continue;
     }
 
@@ -479,7 +484,89 @@ function scanJs(src) {
   return {
     noComments: noComments.join(''),
     codeOnly: codeOnly.join(''),
+    comments,
   };
+}
+
+const CJK_COMMENT_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u3001-\u303F\uFF01-\uFF5E]/;
+
+function extractCssComments(src) {
+  const comments = [];
+  const len = src.length;
+  let i = 0;
+  while (i < len) {
+    const ch = src[i];
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      i++;
+      while (i < len) {
+        if (src[i] === '\\' && i + 1 < len) {
+          i += 2;
+          continue;
+        }
+        if (src[i] === quote) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '/' && src[i + 1] === '*') {
+      const startIdx = i;
+      i += 2;
+      while (i < len && !(src[i] === '*' && src[i + 1] === '/')) {
+        i++;
+      }
+      if (i < len) i += 2;
+      comments.push({ line: lineNumberAt(src, startIdx), text: src.slice(startIdx, i) });
+      continue;
+    }
+    i++;
+  }
+  return comments;
+}
+
+function extractHtmlComments(src) {
+  const comments = [];
+  const len = src.length;
+  let i = 0;
+  while (i < len) {
+    if (src.startsWith('<!--', i)) {
+      const startIdx = i;
+      const endIdx = src.indexOf('-->', i + 4);
+      i = endIdx === -1 ? len : endIdx + 3;
+      comments.push({ line: lineNumberAt(src, startIdx), text: src.slice(startIdx, i) });
+      continue;
+    }
+    if (src[i] === '<') {
+      i++;
+      let quote = '';
+      while (i < len) {
+        const c = src[i];
+        if (quote) {
+          if (c === quote) quote = '';
+        } else if (c === '"' || c === "'") {
+          quote = c;
+        } else if (c === '>') {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    i++;
+  }
+  return comments;
+}
+
+function findCjkCommentErrors(rel, comments, errors) {
+  for (const comment of comments) {
+    if (CJK_COMMENT_RE.test(comment.text)) {
+      errors.push(`${rel}:${comment.line} non-English CJK character in code comment`);
+    }
+  }
 }
 
 function extractBraceBlock(text, openBraceIdx) {
@@ -573,8 +660,16 @@ function checkManifest() {
   }
 
   const optHosts = Array.isArray(manifest.optional_host_permissions) ? manifest.optional_host_permissions : [];
-  if (!optHosts.includes('https://*/*')) {
-    errors.push(`optional_host_permissions must include "https://*/*", got ${JSON.stringify(manifest.optional_host_permissions)}`);
+  const requiredOptHosts = ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*'];
+  for (const pattern of requiredOptHosts) {
+    if (!optHosts.includes(pattern)) {
+      errors.push(`optional_host_permissions must include "${pattern}", got ${JSON.stringify(manifest.optional_host_permissions)}`);
+    }
+  }
+  for (const pattern of optHosts) {
+    if (!requiredOptHosts.includes(pattern)) {
+      errors.push(`optional_host_permissions entry "${pattern}" is outside the allowed BYOK set ${JSON.stringify(requiredOptHosts)}`);
+    }
   }
 
   const forbiddenTopKeys = ['content_scripts', 'browser_action', 'page_action', 'host_permissions'];
@@ -651,6 +746,73 @@ function checkManifest() {
     const target = path.resolve(ROOT, rel);
     if (!target.startsWith(ROOT + path.sep) || !fs.existsSync(target) || !fs.statSync(target).isFile()) {
       errors.push(`referenced path for ${label} missing on disk: ${rel}`);
+    }
+  }
+
+  if (manifest.default_locale !== 'en') {
+    errors.push(`default_locale expected "en", got ${JSON.stringify(manifest.default_locale)}`);
+  }
+
+  const localeFiles = {
+    en: path.join(ROOT, '_locales/en/messages.json'),
+    zh_CN: path.join(ROOT, '_locales/zh_CN/messages.json'),
+  };
+  const parsedLocales = {};
+  for (const [loc, locPath] of Object.entries(localeFiles)) {
+    if (!fs.existsSync(locPath) || !fs.statSync(locPath).isFile()) {
+      errors.push(`_locales/${loc}/messages.json missing`);
+      continue;
+    }
+    try {
+      const data = JSON.parse(fs.readFileSync(locPath, 'utf8'));
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        errors.push(`_locales/${loc}/messages.json must be a JSON object`);
+      } else {
+        parsedLocales[loc] = data;
+      }
+    } catch (err) {
+      errors.push(`_locales/${loc}/messages.json invalid JSON: ${err.message}`);
+    }
+  }
+
+  const msgTokens = new Set();
+  const collectMsgTokens = (val) => {
+    if (typeof val === 'string') {
+      const re = /__MSG_([a-zA-Z0-9_@]+)__/g;
+      let match;
+      while ((match = re.exec(val)) !== null) {
+        msgTokens.add(match[1]);
+      }
+      return;
+    }
+    if (Array.isArray(val)) {
+      for (const item of val) collectMsgTokens(item);
+      return;
+    }
+    if (val && typeof val === 'object') {
+      for (const v of Object.values(val)) collectMsgTokens(v);
+    }
+  };
+  collectMsgTokens(manifest);
+
+  for (const field of [
+    ['manifest.name', manifest.name, '__MSG_extName__'],
+    ['manifest.description', manifest.description, '__MSG_extDescription__'],
+    ['manifest.action.default_title', manifest.action?.default_title, '__MSG_extActionTitle__'],
+  ]) {
+    if (field[1] !== field[2]) {
+      errors.push(`${field[0]} expected ${JSON.stringify(field[2])}, got ${JSON.stringify(field[1])}`);
+    }
+  }
+
+  for (const token of msgTokens) {
+    for (const loc of Object.keys(localeFiles)) {
+      const dict = parsedLocales[loc];
+      if (!dict) continue;
+      const entry = dict[token];
+      if (!entry || typeof entry.message !== 'string' || !entry.message.trim()) {
+        errors.push(`__MSG_${token}__ missing non-empty message in _locales/${loc}/messages.json`);
+      }
     }
   }
 
@@ -904,9 +1066,9 @@ async function checkJsRules() {
   const scanned = new Map();
   for (const abs of allJsFiles) {
     const raw = fs.readFileSync(abs, 'utf8');
-    const { noComments, codeOnly } = scanJs(raw);
+    const { noComments, codeOnly, comments } = scanJs(raw);
     const rel = relPath(abs);
-    scanned.set(rel, { raw, noComments, codeOnly });
+    scanned.set(rel, { raw, noComments, codeOnly, comments });
 
     // 1. Zero .innerHTML
     const innerHtmlRe = /\.innerHTML\b|\[\s*['"`]innerHTML['"`]\s*\]/g;
@@ -1057,6 +1219,26 @@ async function checkJsRules() {
     }
   }
 
+  // 10. English-first code comments audit across source & test files
+  const commentAuditDirs = ['background', 'data', 'engine', 'popup', 'scripts', 'tests'];
+  for (const dir of commentAuditDirs) {
+    const dirAbs = path.join(ROOT, dir);
+    for (const abs of listFilesRecursive(dirAbs, ['.js', '.mjs'])) {
+      const rel = relPath(abs);
+      const existing = scanned.get(rel);
+      const comments = existing ? existing.comments : scanJs(fs.readFileSync(abs, 'utf8')).comments;
+      findCjkCommentErrors(rel, comments, errors);
+    }
+    for (const abs of listFilesRecursive(dirAbs, ['.css'])) {
+      const rel = relPath(abs);
+      findCjkCommentErrors(rel, extractCssComments(fs.readFileSync(abs, 'utf8')), errors);
+    }
+    for (const abs of listFilesRecursive(dirAbs, ['.html'])) {
+      const rel = relPath(abs);
+      findCjkCommentErrors(rel, extractHtmlComments(fs.readFileSync(abs, 'utf8')), errors);
+    }
+  }
+
   recordCheck('E', 'JS static MV3 / DOM / IME / AI / gesture rules', errors.length === 0, errors.join('; '));
 }
 
@@ -1077,61 +1259,213 @@ function collectAllStrings(value, pathLabel, out) {
   }
 }
 
-function findFiveNeversViolations(text) {
-  const simpleBanned = ['你应该', '你要自律', '你又拖延了', '加油冲鸭', '宝宝', '亲亲', '抱抱举高高'];
+function findZhFiveNeversViolations(text) {
+  const simpleBanned = [
+    '你应该',
+    '你要自律',
+    '你又拖延了',
+    '加油冲鸭',
+    '没有借口',
+    '宝宝',
+    '亲亲',
+    '抱抱举高高',
+    '多动症',
+    '抑郁症',
+    '焦虑症',
+    '双相情感障碍',
+    '强迫症',
+    '心理疾病',
+  ];
   const hits = [];
   for (const phrase of simpleBanned) {
     if (text.includes(phrase)) hits.push(phrase);
   }
-  // Allow verbatim PRODUCT.md §5.5 "别人家的心愿" while catching cutesy first-person "人家"
+  // Allow PRODUCT.md 5.5 comparative phrase ("someone else's wish") while catching cutesy first-person self-reference
   if (/(?<!别)人家/.test(text)) {
-    hits.push('人家');
+    hits.push('cutesy-first-person-pronoun');
   }
   return hits;
 }
 
+function findEnFiveNeversViolations(text) {
+  const bannedPatterns = [
+    ['you should', /\byou should\b/i],
+    ['you must', /\byou must\b/i],
+    ['be more disciplined', /\bbe more disciplined\b/i],
+    ['you procrastinated again', /\byou procrastinated again\b/i],
+    ['no excuses', /\bno excuses\b/i],
+    ['stop making excuses', /\bstop making excuses\b/i],
+    ['sweetie', /\bsweetie\b/i],
+    ['honey', /\bhoney\b/i],
+    ['bestie', /\bbestie\b/i],
+    ['uwu', /\buwu\b/i],
+    ['owo', /\bowo\b/i],
+    ['sweetheart', /\bsweetheart\b/i],
+    ['adhd', /\badhd\b/i],
+    ['depression', /\bdepression\b/i],
+    ['depressed', /\bdepressed\b/i],
+    ['anxiety disorder', /\banxiety disorder\b/i],
+    ['bipolar', /\bbipolar\b/i],
+    ['ocd', /\bocd\b/i],
+    ['ptsd', /\bptsd\b/i],
+    ['mental illness', /\bmental illness\b/i],
+    ['plan your time better tomorrow', /\bplan your time better tomorrow\b/i],
+  ];
+  const hits = [];
+  for (const [label, re] of bannedPatterns) {
+    if (re.test(text)) hits.push(label);
+  }
+  return hits;
+}
+
+function extractPlaceholderSet(text) {
+  const set = new Set();
+  const re = /\{([a-zA-Z0-9_]+)\}/g;
+  let match;
+  while ((match = re.exec(String(text))) !== null) {
+    set.add(match[1]);
+  }
+  return [...set].sort();
+}
+
 async function checkFiveNeversCopy() {
   const vpDir = path.join(ROOT, 'data/voice-packs');
-  const files = listFilesRecursive(vpDir, ['.js', '.mjs']);
+  const localeDir = path.join(ROOT, 'data/locales');
+  const vpFiles = listFilesRecursive(vpDir, ['.js', '.mjs']);
+  const localeFiles = listFilesRecursive(localeDir, ['.js', '.mjs']);
   const errors = [];
 
-  if (files.length === 0) {
-    recordCheck('F', 'AGENTS.md §6.2 Five Nevers voice-pack copy audit', false, 'no files in data/voice-packs/');
+  if (vpFiles.length === 0) {
+    recordCheck('F', 'AGENTS.md 6.2 Five Nevers bilingual copy audit', false, 'no files in data/voice-packs/');
     return;
   }
 
-  for (const abs of files) {
+  for (const abs of [...vpFiles, ...localeFiles]) {
     const rel = relPath(abs);
     const raw = fs.readFileSync(abs, 'utf8');
     const { noComments } = scanJs(raw);
+    const isEnOnly = rel.endsWith('.en.js');
+    const isZhOnly = rel.endsWith('desk-buddy.js');
     const lines = noComments.split('\n');
     for (let idx = 0; idx < lines.length; idx++) {
-      const hits = findFiveNeversViolations(lines[idx]);
+      const zhHits = isEnOnly ? [] : findZhFiveNeversViolations(lines[idx]);
+      const enHits = isZhOnly ? [] : findEnFiveNeversViolations(lines[idx]);
+      const hits = [...zhHits, ...enHits];
       if (hits.length > 0) {
         errors.push(`${rel}:${idx + 1} forbidden Five Nevers copy: ${hits.join(', ')}`);
       }
     }
-
-    try {
-      const mod = await import(pathToFileURL(abs).href);
-      const strings = [];
-      for (const [expKey, expVal] of Object.entries(mod)) {
-        if (typeof expVal !== 'function') {
-          collectAllStrings(expVal, `${rel}:${expKey}`, strings);
-        }
-      }
-      for (const { pathLabel, text } of strings) {
-        const hits = findFiveNeversViolations(text);
-        if (hits.length > 0) {
-          errors.push(`${pathLabel} forbidden Five Nevers copy: ${hits.join(', ')}`);
-        }
-      }
-    } catch (err) {
-      errors.push(`${rel} failed module import during copy audit: ${err.message}`);
-    }
   }
 
-  recordCheck('F', 'AGENTS.md §6.2 Five Nevers voice-pack copy audit', errors.length === 0, errors.join('; '));
+  try {
+    const [zhMod, enMod, uiMod] = await Promise.all([
+      import(pathToFileURL(path.join(ROOT, 'data/voice-packs/desk-buddy.js')).href),
+      import(pathToFileURL(path.join(ROOT, 'data/voice-packs/desk-buddy.en.js')).href),
+      import(pathToFileURL(path.join(ROOT, 'data/locales/ui.js')).href),
+    ]);
+
+    const zhPack = zhMod.DESK_BUDDY_PACK;
+    const enPack = enMod.DESK_BUDDY_PACK_EN;
+    const uiCopy = uiMod.UI_COPY;
+
+    if (!zhPack || !enPack) {
+      errors.push('missing DESK_BUDDY_PACK or DESK_BUDDY_PACK_EN export');
+    } else {
+      if (zhPack.locale !== 'zh') errors.push(`DESK_BUDDY_PACK.locale expected "zh", got ${JSON.stringify(zhPack.locale)}`);
+      if (enPack.locale !== 'en') errors.push(`DESK_BUDDY_PACK_EN.locale expected "en", got ${JSON.stringify(enPack.locale)}`);
+
+      const zhStrings = [];
+      const enStrings = [];
+      collectAllStrings(zhPack, 'DESK_BUDDY_PACK', zhStrings);
+      collectAllStrings(enPack, 'DESK_BUDDY_PACK_EN', enStrings);
+      for (const { pathLabel, text } of zhStrings) {
+        const hits = findZhFiveNeversViolations(text);
+        if (hits.length > 0) errors.push(`${pathLabel} forbidden Five Nevers copy: ${hits.join(', ')}`);
+      }
+      for (const { pathLabel, text } of enStrings) {
+        const hits = findEnFiveNeversViolations(text);
+        if (hits.length > 0) errors.push(`${pathLabel} forbidden Five Nevers copy: ${hits.join(', ')}`);
+      }
+
+      const expectedPrefixByArch = {
+        steady_growth: 'db-sg-',
+        firefighting_drain: 'db-fd-',
+        autopilot_drift: 'db-ad-',
+        fear_avoidance: 'db-fa-',
+        pure_recharge: 'db-pr-',
+        busy_then_hide: 'db-bh-',
+        late_comeback: 'db-lc-',
+        tug_of_war: 'db-tw-',
+      };
+      const expectedArchetypes = Object.keys(expectedPrefixByArch);
+
+      for (const arch of expectedArchetypes) {
+        const zhCards = zhPack.dailyCards?.[arch] || [];
+        const enCards = enPack.dailyCards?.[arch] || [];
+        const prefix = expectedPrefixByArch[arch];
+        if (zhCards.length !== 3 || enCards.length !== 3) {
+          errors.push(`dailyCards.${arch} expected 3 cards per locale, got zh=${zhCards.length}, en=${enCards.length}`);
+          continue;
+        }
+        for (let i = 0; i < 3; i++) {
+          const expectedId = `${prefix}0${i + 1}`;
+          if (zhCards[i].cardId !== expectedId || enCards[i].cardId !== expectedId) {
+            errors.push(`dailyCards.${arch}[${i}] cardId mismatch: zh=${zhCards[i].cardId}, en=${enCards[i].cardId}, expected=${expectedId}`);
+          }
+          for (const field of ['aphorism', 'subNote', 'reflection', 'microPatch']) {
+            const zhPh = extractPlaceholderSet(zhCards[i][field]);
+            const enPh = extractPlaceholderSet(enCards[i][field]);
+            if (JSON.stringify(zhPh) !== JSON.stringify(enPh)) {
+              errors.push(`dailyCards.${arch}[${i}].${field} placeholder mismatch: zh=${zhPh.join(',')} vs en=${enPh.join(',')}`);
+            }
+          }
+        }
+      }
+
+      const zhPruneKeys = Object.keys(zhPack.pruningCards || {}).sort();
+      const enPruneKeys = Object.keys(enPack.pruningCards || {}).sort();
+      if (zhPruneKeys.length !== 4 || JSON.stringify(zhPruneKeys) !== JSON.stringify(enPruneKeys)) {
+        errors.push(`pruningCards keys mismatch: zh=${zhPruneKeys.join(',')} vs en=${enPruneKeys.join(',')}`);
+      } else {
+        for (const k of zhPruneKeys) {
+          if (zhPack.pruningCards[k]?.cardId !== enPack.pruningCards[k]?.cardId) {
+            errors.push(`pruningCards.${k} cardId mismatch`);
+          }
+          for (const field of ['aphorism', 'subNote', 'reflectionTemplate', 'shrinkHint', 'rescheduleHint', 'replantHint']) {
+            const zhPh = extractPlaceholderSet(zhPack.pruningCards[k][field]);
+            const enPh = extractPlaceholderSet(enPack.pruningCards[k][field]);
+            if (JSON.stringify(zhPh) !== JSON.stringify(enPh)) {
+              errors.push(`pruningCards.${k}.${field} placeholder mismatch: zh=${zhPh.join(',')} vs en=${enPh.join(',')}`);
+            }
+          }
+        }
+      }
+    }
+
+    if (!uiCopy?.en || !uiCopy?.zh) {
+      errors.push('UI_COPY must expose both en and zh dictionaries');
+    } else {
+      const enKeys = Object.keys(uiCopy.en).sort();
+      const zhKeys = Object.keys(uiCopy.zh).sort();
+      if (JSON.stringify(enKeys) !== JSON.stringify(zhKeys)) {
+        const missingInZh = enKeys.filter((k) => !(k in uiCopy.zh));
+        const missingInEn = zhKeys.filter((k) => !(k in uiCopy.en));
+        errors.push(`UI_COPY key mismatch: missingInZh=[${missingInZh.join(',')}], missingInEn=[${missingInEn.join(',')}]`);
+      }
+      for (const k of enKeys) {
+        const enHits = findEnFiveNeversViolations(String(uiCopy.en[k] ?? ''));
+        if (enHits.length > 0) errors.push(`UI_COPY.en.${k} forbidden Five Nevers copy: ${enHits.join(', ')}`);
+      }
+      for (const k of zhKeys) {
+        const zhHits = findZhFiveNeversViolations(String(uiCopy.zh[k] ?? ''));
+        if (zhHits.length > 0) errors.push(`UI_COPY.zh.${k} forbidden Five Nevers copy: ${zhHits.join(', ')}`);
+      }
+    }
+  } catch (err) {
+    errors.push(`failed bilingual module import during copy audit: ${err.message}`);
+  }
+
+  recordCheck('F', 'AGENTS.md 6.2 Five Nevers bilingual copy audit', errors.length === 0, errors.join('; '));
 }
 
 /* ---------------- CHECK G: Unit Tests ---------------- */

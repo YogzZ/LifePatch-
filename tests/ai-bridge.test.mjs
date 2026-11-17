@@ -79,6 +79,22 @@ test('checkChromeAIAvailability inspects LanguageModel cleanly without legacy AP
   };
   assert.equal(await checkChromeAIAvailability(mockGlobal), 'available');
   assert.deepEqual(receivedOptions, {
+    expectedInputs: [{ type: 'text', languages: ['en'] }],
+    expectedOutputs: [{ type: 'text', languages: ['en'] }],
+  });
+
+  const zhGlobal = {
+    navigator: { language: 'zh-CN' },
+    LanguageModel: mockGlobal.LanguageModel,
+  };
+  assert.equal(await checkChromeAIAvailability(zhGlobal), 'available');
+  assert.deepEqual(receivedOptions, {
+    expectedInputs: [{ type: 'text', languages: ['zh'] }],
+    expectedOutputs: [{ type: 'text', languages: ['zh'] }],
+  });
+
+  assert.equal(await checkChromeAIAvailability(mockGlobal, 'zh'), 'available');
+  assert.deepEqual(receivedOptions, {
     expectedInputs: [{ type: 'text', languages: ['zh'] }],
     expectedOutputs: [{ type: 'text', languages: ['zh'] }],
   });
@@ -156,8 +172,17 @@ test('downloadChromeAIModel forwards downloadprogress and warmUpChromeAISession 
       },
     },
   };
-  const warmed = await warmUpChromeAISession('desk-buddy', availableGlobal);
-  assert.equal(warmed, fakeSession);
+  const warmedEn = await warmUpChromeAISession('desk-buddy', availableGlobal);
+  assert.equal(warmedEn, fakeSession);
+  assert.equal(capturedInitPrompts[0].role, 'system');
+  assert.match(capturedInitPrompts[0].content, /The Five Nevers/);
+  assert.match(capturedInitPrompts[0].content, /Never preach or judge/);
+
+  const warmedZh = await warmUpChromeAISession(
+    'desk-buddy',
+    { ...availableGlobal, navigator: { language: 'zh-CN' } },
+  );
+  assert.equal(warmedZh, fakeSession);
   assert.equal(capturedInitPrompts[0].role, 'system');
   assert.match(capturedInitPrompts[0].content, /五不原则/);
   assert.match(capturedInitPrompts[0].content, /不说教不评判/);

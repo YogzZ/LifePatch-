@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DESK_BUDDY_PACK } from '../data/voice-packs/desk-buddy.js';
+import { DESK_BUDDY_PACK_EN } from '../data/voice-packs/desk-buddy.en.js';
 import {
   VOICE_PACK_REGISTRY,
   getVoicePack,
@@ -77,12 +78,32 @@ test('manifest.json strictly complies with MV3 minimal permissions and paths', (
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.name, 'LifePatch');
+  assert.equal(manifest.default_locale, 'en');
+  assert.equal(manifest.name, '__MSG_extName__');
+  assert.equal(manifest.description, '__MSG_extDescription__');
   assert.equal(manifest.version, '0.1.0');
   assert.equal(manifest.minimum_chrome_version, '135');
 
+  const enMessages = JSON.parse(
+    fs.readFileSync(path.join(ROOT_DIR, '_locales/en/messages.json'), 'utf8'),
+  );
+  const zhMessages = JSON.parse(
+    fs.readFileSync(path.join(ROOT_DIR, '_locales/zh_CN/messages.json'), 'utf8'),
+  );
+  for (const [locName, msgs] of [
+    ['en', enMessages],
+    ['zh_CN', zhMessages],
+  ]) {
+    assert.equal(msgs.extName?.message, 'LifePatch', `_locales/${locName} extName`);
+    assert.equal(msgs.extActionTitle?.message, 'LifePatch', `_locales/${locName} extActionTitle`);
+    assert.ok(
+      typeof msgs.extDescription?.message === 'string' && msgs.extDescription.message.trim().length > 0,
+      `_locales/${locName} extDescription must be non-empty`,
+    );
+  }
+
   assert.deepEqual(manifest.permissions, ['storage', 'alarms', 'notifications']);
-  assert.deepEqual(manifest.optional_host_permissions, ['https://*/*']);
+  assert.deepEqual(manifest.optional_host_permissions, ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*']);
 
   const forbiddenPermissions = new Set([
     'tabs',
@@ -103,7 +124,7 @@ test('manifest.json strictly complies with MV3 minimal permissions and paths', (
     service_worker: 'background/service-worker.js',
     type: 'module',
   });
-  assert.equal(manifest.action?.default_title, 'LifePatch');
+  assert.equal(manifest.action?.default_title, '__MSG_extActionTitle__');
   assert.equal(manifest.action?.default_popup, 'popup/popup.html');
 
   for (const size of ['16', '48', '128']) {
@@ -266,60 +287,92 @@ test('DESK_BUDDY_PACK contains complete counts, unique cardIds, and required pla
 });
 
 test('data/voice-packs/*.js obey Five Nevers copy rules and contain zero DOM references', () => {
-  for (const relPath of ['data/voice-packs/desk-buddy.js', 'data/voice-packs/index.js']) {
+  for (const relPath of [
+    'data/voice-packs/desk-buddy.js',
+    'data/voice-packs/desk-buddy.en.js',
+    'data/voice-packs/index.js',
+  ]) {
     const src = fs.readFileSync(path.join(ROOT_DIR, relPath), 'utf8');
     assert.equal(/\b(document|window)\b/.test(src), false, `DOM reference found in ${relPath}`);
   }
 
-  const allCopy = [
+  const zhCopy = [
     ...collectStrings(DESK_BUDDY_PACK),
-    ...collectStrings(VOICE_PACK_REGISTRY),
+    ...collectStrings(VOICE_PACK_REGISTRY).filter((s) => /[\u4E00-\u9FFF]/.test(s)),
   ];
-  const forbiddenExact = ['你应该', '你要自律', '你又拖延了', '加油冲鸭', '宝宝', '亲亲', '抱抱举高高'];
-  for (const text of allCopy) {
-    for (const bad of forbiddenExact) {
+  const forbiddenExactZh = ['你应该', '你要自律', '你又拖延了', '加油冲鸭', '宝宝', '亲亲', '抱抱举高高'];
+  for (const text of zhCopy) {
+    for (const bad of forbiddenExactZh) {
       assert.equal(text.includes(bad), false, `Five Nevers violation (${bad}) in: ${text}`);
     }
-    // Check coy "人家" while allowing "别人家的" ("someone else's")
+    // Check cutesy first-person pronoun while allowing the comparative phrase for someone else's wish
     const withoutOtherPeoples = text.replaceAll('别人家的', '');
     assert.equal(
       withoutOtherPeoples.includes('人家'),
       false,
-      `Five Nevers violation (人家) in: ${text}`,
+      `Five Nevers violation (cutesy pronoun) in: ${text}`,
     );
+  }
+
+  const enCopy = collectStrings(DESK_BUDDY_PACK_EN);
+  const forbiddenEnPatterns = [
+    /\byou should\b/i,
+    /\bbe more disciplined\b/i,
+    /\byou procrastinated again\b/i,
+    /\bno excuses\b/i,
+    /\bsweetie\b/i,
+    /\bhoney\b/i,
+    /\bbestie\b/i,
+    /\badhd\b/i,
+    /\bdepression\b/i,
+  ];
+  for (const text of enCopy) {
+    for (const re of forbiddenEnPatterns) {
+      assert.equal(re.test(text), false, `English Five Nevers violation (${re}) in: ${text}`);
+    }
   }
 });
 
 test('VOICE_PACK_REGISTRY, listVoicePacks, and getVoicePack behave safely', () => {
-  assert.equal(VOICE_PACK_REGISTRY['desk-buddy'], DESK_BUDDY_PACK);
+  assert.equal(VOICE_PACK_REGISTRY['desk-buddy']?.available, true);
+  assert.equal(VOICE_PACK_REGISTRY['desk-buddy']?.locales?.zh, DESK_BUDDY_PACK);
+  assert.equal(VOICE_PACK_REGISTRY['desk-buddy']?.locales?.en, DESK_BUDDY_PACK_EN);
   assert.equal(VOICE_PACK_REGISTRY['gentle-moss']?.available, false);
   assert.equal(VOICE_PACK_REGISTRY['zen-blade']?.available, false);
 
-  const list = listVoicePacks();
-  assert.equal(list.length, 3);
-  assert.deepEqual(
-    list.map((p) => p.id),
-    ['desk-buddy', 'gentle-moss', 'zen-blade'],
-  );
-  for (const item of list) {
+  for (const loc of ['en', 'zh']) {
+    const list = listVoicePacks(loc);
+    assert.equal(list.length, 3);
     assert.deepEqual(
-      Object.keys(item).sort(),
-      ['available', 'id', 'name', 'previewLine', 'tagline'],
+      list.map((p) => p.id),
+      ['desk-buddy', 'gentle-moss', 'zen-blade'],
     );
-    assert.equal(typeof item.name, 'string');
-    assert.equal(typeof item.tagline, 'string');
-    assert.equal(typeof item.previewLine, 'string');
-    assert.equal(typeof item.available, 'boolean');
+    for (const item of list) {
+      assert.deepEqual(
+        Object.keys(item).sort(),
+        ['available', 'id', 'name', 'previewLine', 'tagline'],
+      );
+      assert.equal(typeof item.name, 'string');
+      assert.equal(typeof item.tagline, 'string');
+      assert.equal(typeof item.previewLine, 'string');
+      assert.equal(typeof item.available, 'boolean');
+    }
+    assert.equal(list[0].available, true);
+    assert.equal(list[1].available, false);
+    assert.equal(list[2].available, false);
   }
-  assert.equal(list[0].available, true);
-  assert.equal(list[1].available, false);
-  assert.equal(list[2].available, false);
 
-  assert.equal(getVoicePack(), DESK_BUDDY_PACK);
-  assert.equal(getVoicePack('desk-buddy'), DESK_BUDDY_PACK);
-  assert.equal(getVoicePack('gentle-moss'), DESK_BUDDY_PACK);
-  assert.equal(getVoicePack('zen-blade'), DESK_BUDDY_PACK);
-  assert.equal(getVoicePack('unknown-pack'), DESK_BUDDY_PACK);
-  assert.equal(getVoicePack(undefined), DESK_BUDDY_PACK);
-  assert.equal(getVoicePack(null), DESK_BUDDY_PACK);
+  assert.equal(getVoicePack(undefined, 'zh'), DESK_BUDDY_PACK);
+  assert.equal(getVoicePack('desk-buddy', 'zh'), DESK_BUDDY_PACK);
+  assert.equal(getVoicePack('gentle-moss', 'zh'), DESK_BUDDY_PACK);
+  assert.equal(getVoicePack('zen-blade', 'zh'), DESK_BUDDY_PACK);
+  assert.equal(getVoicePack('unknown-pack', 'zh'), DESK_BUDDY_PACK);
+  assert.equal(getVoicePack(null, 'zh'), DESK_BUDDY_PACK);
+
+  assert.equal(getVoicePack(undefined, 'en'), DESK_BUDDY_PACK_EN);
+  assert.equal(getVoicePack('desk-buddy', 'en'), DESK_BUDDY_PACK_EN);
+  assert.equal(getVoicePack('gentle-moss', 'en'), DESK_BUDDY_PACK_EN);
+  assert.equal(getVoicePack('zen-blade', 'en'), DESK_BUDDY_PACK_EN);
+  assert.equal(getVoicePack('unknown-pack', 'en'), DESK_BUDDY_PACK_EN);
+  assert.equal(getVoicePack(null, 'en'), DESK_BUDDY_PACK_EN);
 });

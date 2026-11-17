@@ -4,7 +4,9 @@
  * All MV3 listeners are registered synchronously at module top level.
  */
 
-import { getVoicePack } from '../data/voice-packs/index.js';
+import { t } from '../data/locales/ui.js';
+import { DEFAULT_VOICE_PACK_ID, getVoicePack } from '../data/voice-packs/index.js';
+import { resolveLocale } from '../engine/i18n.js';
 import {
   getFullState,
   markDailyNoteOpened,
@@ -27,7 +29,6 @@ export const BADGE_BG_COLOR = '#4D7C66';
 const HANDLED_MESSAGE_TYPES = new Set([
   'LP_SYNC_ALARMS',
   'LP_SYNC_STATE',
-  'LP_SCHEDULE_COOLDOWN',
   'LP_NOTE_OPENED',
   'LP_MARK_NOTE_OPENED',
 ]);
@@ -165,10 +166,48 @@ export async function handleLifecycleStartup(opts = {}) {
 }
 
 /**
+ * Resolves localized notification copy from the active voice pack with UI dictionary fallbacks.
+ *
+ * @param {object} state
+ * @param {'firstWater'|'cooldownReady'} kind
+ * @param {{ chromeApi?: any, locale?: string, globalScope?: any }} [opts]
+ * @returns {{ title: string, message: string }}
+ */
+function resolveNotificationCopy(state, kind, opts = {}) {
+  const scopeForLocale =
+    opts.globalScope ||
+    (opts.chromeApi ? { chrome: opts.chromeApi, navigator: globalThis.navigator } : globalThis);
+  const locale = resolveLocale({
+    preferredLanguage: state?.userSettings?.language,
+    locale: opts.locale === 'auto' ? undefined : opts.locale,
+    globalScope: scopeForLocale,
+  });
+  const voicePackId =
+    state?.seedProfile?.voicePack || state?.userSettings?.voicePackId || DEFAULT_VOICE_PACK_ID;
+  const voicePack = getVoicePack(voicePackId, locale);
+
+  if (kind === 'firstWater') {
+    return (
+      voicePack?.nudgeNotifications?.firstWater || {
+        title: t(locale, 'swFallbackFirstWaterTitle'),
+        message: t(locale, 'swFallbackFirstWaterMessage'),
+      }
+    );
+  }
+
+  return (
+    voicePack?.nudgeNotifications?.cooldownReady || {
+      title: t(locale, 'swFallbackCooldownTitle'),
+      message: t(locale, 'swFallbackCooldownMessage'),
+    }
+  );
+}
+
+/**
  * Handles named chrome.alarms.onAlarm events deterministically from storage.
  *
  * @param {{ name?: string }} alarm
- * @param {{ chromeApi?: any, storageArea?: any, now?: Date | number | null }} [opts]
+ * @param {{ chromeApi?: any, storageArea?: any, now?: Date | number | null, locale?: string, globalScope?: any }} [opts]
  * @returns {Promise<object>}
  */
 export async function handleAlarmEvent(alarm, opts = {}) {
@@ -215,11 +254,7 @@ export async function handleAlarmEvent(alarm, opts = {}) {
       todayPrimaryLogs.length === 0 &&
       typeof chromeApi?.notifications?.create === 'function'
     ) {
-      const voicePack = getVoicePack(seedProfile.voicePack);
-      const copy = voicePack?.nudgeNotifications?.firstWater || {
-        title: 'LifePatch · 该浇今天第一瓢水了',
-        message: '花 3 秒看看此刻状态，小芽精还在等你。',
-      };
+      const copy = resolveNotificationCopy(state, 'firstWater', opts);
       await chromeApi.notifications.create(`lifepatch-first-nudge-${todayDate}`, {
         type: 'basic',
         iconUrl: getIconUrl(chromeApi),
@@ -252,11 +287,7 @@ export async function handleAlarmEvent(alarm, opts = {}) {
       todayPrimaryLogs.length < 3 &&
       typeof chromeApi?.notifications?.create === 'function'
     ) {
-      const voicePack = getVoicePack(seedProfile.voicePack);
-      const copy = voicePack?.nudgeNotifications?.cooldownReady || {
-        title: 'LifePatch · 冷却结束',
-        message: '可以浇下一瓢水了，顺便抓一下现在的状态。',
-      };
+      const copy = resolveNotificationCopy(state, 'cooldownReady', opts);
       await chromeApi.notifications.create(`lifepatch-cooldown-${nowMs}`, {
         type: 'basic',
         iconUrl: getIconUrl(chromeApi),
@@ -280,7 +311,7 @@ export async function handleAlarmEvent(alarm, opts = {}) {
 /**
  * Handles runtime messages sent from the Popup UI.
  *
- * @param {{ type?: string, date?: string, when?: number }} message
+ * @param {{ type?: string, date?: string }} message
  * @param {any} _sender
  * @param {{ chromeApi?: any, storageArea?: any, now?: Date | number | null }} [opts]
  * @returns {Promise<object>}
@@ -295,24 +326,6 @@ export async function handleRuntimeMessage(message, _sender = null, opts = {}) {
   }
 
   if (message.type === 'LP_SYNC_ALARMS' || message.type === 'LP_SYNC_STATE') {
-    const syncResult = await syncAlarmsAndBadge({
-      chromeApi,
-      storageArea: resolvedStorageArea,
-      now,
-    });
-    return { handled: true, ...syncResult };
-  }
-
-  if (message.type === 'LP_SCHEDULE_COOLDOWN') {
-    if (
-      typeof message.when === 'number' &&
-      Number.isFinite(message.when) &&
-      chromeApi?.alarms?.create
-    ) {
-      await chromeApi.alarms.create(ALARM_NAMES.COOLDOWN_READY, {
-        when: message.when,
-      });
-    }
     const syncResult = await syncAlarmsAndBadge({
       chromeApi,
       storageArea: resolvedStorageArea,

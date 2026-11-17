@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "LifePatch",
+    "description": "Extension name shown in Chrome toolbar and extensions page."
+  },
+  "extDescription": {
+    "message": "克制自我校准器——给偏航的生活系统打补丁",
+    "description": "Short extension description for Chrome Web Store and extension management."
+  },
+  "extActionTitle": {
+    "message": "LifePatch",
+    "description": "Tooltip title for the browser toolbar action icon."
+  }
+}

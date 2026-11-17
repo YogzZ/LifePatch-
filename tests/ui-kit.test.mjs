@@ -9,11 +9,7 @@ import {
   createSproutSprite,
   triggerSpriteMood,
 } from '../popup/components/sprout-sprite.js';
-import {
-  renderHerbariumBranch,
-  installPopoverHintFallback,
-  supportsPopoverHint,
-} from '../popup/components/herbarium-branch.js';
+import { renderHerbariumBranch } from '../popup/components/herbarium-branch.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -108,7 +104,7 @@ function createStubElement(tagName, namespaceURI = 'http://www.w3.org/1999/xhtml
   return el;
 }
 
-function createStubDocument({ nativePopoverHint = false } = {}) {
+function createStubDocument() {
   const listeners = new Map();
   let htmlCreateCount = 0;
   let svgCreateCount = 0;
@@ -116,19 +112,7 @@ function createStubDocument({ nativePopoverHint = false } = {}) {
   const doc = {
     createElement(tag) {
       htmlCreateCount += 1;
-      const el = createStubElement(tag, 'http://www.w3.org/1999/xhtml', doc);
-      if (nativePopoverHint) {
-        Object.defineProperty(el, 'popover', {
-          get() {
-            return el.getAttribute('popover');
-          },
-          set(v) {
-            el.setAttribute('popover', v);
-          },
-          configurable: true,
-        });
-      }
-      return el;
+      return createStubElement(tag, 'http://www.w3.org/1999/xhtml', doc);
     },
     createElementNS(ns, tag) {
       svgCreateCount += 1;
@@ -503,39 +487,51 @@ test('renderHerbariumBranch handles empty state and object-map dailyNotes safely
   assert.equal(dots[0].getAttribute('popovertargetaction'), 'show');
 });
 
-test('installPopoverHintFallback converts popover="hint" to popover="auto" in capture phase when unsupported', () => {
-  const unsupportedDoc = createStubDocument({ nativePopoverHint: false });
-  assert.equal(supportsPopoverHint(unsupportedDoc), false);
+test('renderHerbariumBranch localizes SVG aria-labels and fruit-dot metadata across en and zh locales', () => {
+  const doc = createStubDocument();
 
-  const uninstall = installPopoverHintFallback(unsupportedDoc);
-  const listeners = unsupportedDoc.getListeners('beforetoggle');
-  assert.equal(listeners.length, 1);
-  assert.equal(listeners[0].capture, true);
+  // Empty branch localization
+  const emptyEn = createStubElement('div', 'http://www.w3.org/1999/xhtml', doc);
+  renderHerbariumBranch(emptyEn, { dailySummaries: [], dailyNotes: {}, locale: 'en' });
+  const emptyEnSvg = findAll(emptyEn, (n) => n.tagName === 'SVG')[0];
+  assert.match(emptyEnSvg.getAttribute('aria-label'), /Initial herbarium branch/i);
 
-  const hintEl = unsupportedDoc.createElement('div');
-  hintEl.setAttribute('popover', 'hint');
+  const emptyZh = createStubDocument();
+  const emptyZhContainer = createStubElement('div', 'http://www.w3.org/1999/xhtml', emptyZh);
+  renderHerbariumBranch(emptyZhContainer, { dailySummaries: [], dailyNotes: {}, locale: 'zh' });
+  const emptyZhSvg = findAll(emptyZhContainer, (n) => n.tagName === 'SVG')[0];
+  assert.match(emptyZhSvg.getAttribute('aria-label'), /初始植物标本枝条/);
 
-  // Closing toggle does not mutate
-  unsupportedDoc.dispatchEvent({ type: 'beforetoggle', newState: 'closed', target: hintEl });
-  assert.equal(hintEl.getAttribute('popover'), 'hint');
+  // Active branch with normal and pruning notes in en and zh
+  const summaries = [
+    { date: '2026-11-01', dayNumber: 1, progress: 1 },
+    { date: '2026-11-02', dayNumber: 2, progress: 0 },
+  ];
+  const notes = {
+    '2026-11-01': { date: '2026-11-01', dayNumber: 1, isPruningNote: false, aphorism: 'Note A', subNote: 'Sub A' },
+    '2026-11-02': { date: '2026-11-02', dayNumber: 2, isPruningNote: true, aphorism: 'Prune B', subNote: 'Sub B' },
+  };
 
-  // Opening toggle converts unsupported hint to auto
-  unsupportedDoc.dispatchEvent({ type: 'beforetoggle', newState: 'open', target: hintEl });
-  assert.equal(hintEl.getAttribute('popover'), 'auto');
+  const activeEn = createStubElement('div', 'http://www.w3.org/1999/xhtml', doc);
+  renderHerbariumBranch(activeEn, { dailySummaries: summaries, dailyNotes: notes, locale: 'en' });
+  const enSvg = findAll(activeEn, (n) => n.tagName === 'SVG')[0];
+  assert.match(enSvg.getAttribute('aria-label'), /past 2 active days/i);
+  const enDots = findAll(activeEn, (n) => hasClass(n, 'lp-fruit-dot'));
+  assert.equal(enDots.length, 2);
+  assert.match(enDots[0].getAttribute('aria-label'), /Day 1 Patch Note/);
+  assert.match(enDots[1].getAttribute('aria-label'), /Day 2 Pruning Note/);
+  const enMeta = findAll(activeEn, (n) => hasClass(n, 'lp-hint-meta'));
+  assert.match(enMeta[0].textContent, /Day 1 · 2026-11-01/);
+  assert.match(enMeta[1].textContent, /Day 2 · 2026-11-02 · Pruning/);
 
-  // Calling install a second time on same root does not attach duplicate listener
-  installPopoverHintFallback(unsupportedDoc);
-  assert.equal(unsupportedDoc.getListeners('beforetoggle').length, 1);
-
-  uninstall();
-  assert.equal(unsupportedDoc.getListeners('beforetoggle').length, 0);
-
-  // Native Chrome 151+ environment keeps popover="hint" untouched
-  const nativeDoc = createStubDocument({ nativePopoverHint: true });
-  assert.equal(supportsPopoverHint(nativeDoc), true);
-  installPopoverHintFallback(nativeDoc);
-  const nativeHintEl = nativeDoc.createElement('div');
-  nativeHintEl.setAttribute('popover', 'hint');
-  nativeDoc.dispatchEvent({ type: 'beforetoggle', newState: 'open', target: nativeHintEl });
-  assert.equal(nativeHintEl.getAttribute('popover'), 'hint');
+  const activeZh = createStubElement('div', 'http://www.w3.org/1999/xhtml', emptyZh);
+  renderHerbariumBranch(activeZh, { dailySummaries: summaries, dailyNotes: notes, locale: 'zh' });
+  const zhSvg = findAll(activeZh, (n) => n.tagName === 'SVG')[0];
+  assert.match(zhSvg.getAttribute('aria-label'), /最近 2 个活跃日的植物标本枝条/);
+  const zhDots = findAll(activeZh, (n) => hasClass(n, 'lp-fruit-dot'));
+  assert.match(zhDots[0].getAttribute('aria-label'), /第 1 天心愿签/);
+  assert.match(zhDots[1].getAttribute('aria-label'), /第 2 天修枝签/);
+  const zhMeta = findAll(activeZh, (n) => hasClass(n, 'lp-hint-meta'));
+  assert.equal(zhMeta[0].textContent, 'Day 1 · 2026-11-01');
+  assert.equal(zhMeta[1].textContent, 'Day 2 · 2026-11-02 · 修枝');
 });

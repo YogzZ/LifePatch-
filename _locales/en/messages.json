@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "LifePatch",
+    "description": "Extension name shown in Chrome toolbar and extensions page."
+  },
+  "extDescription": {
+    "message": "A restrained self-calibration companion — tiny daily patches for a drifting life system.",
+    "description": "Short extension description for Chrome Web Store and extension management."
+  },
+  "extActionTitle": {
+    "message": "LifePatch",
+    "description": "Tooltip title for the browser toolbar action icon."
+  }
+}

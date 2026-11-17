@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="color-scheme" content="light dark">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LifePatch</title>
+  <title data-i18n="appTitle">LifePatch</title>
   <link rel="stylesheet" href="./popup.css">
 </head>
 <body>
@@ -14,24 +14,24 @@
     <!-- View 1: 60-second Onboarding / Replant -->
     <section id="view-onboarding" class="lp-view" aria-labelledby="onboarding-heading" hidden>
       <header class="lp-onboarding-header">
-        <span class="lp-brand">LifePatch</span>
-        <span id="onboarding-mode-tag" class="lp-tag">词包 v1</span>
+        <span class="lp-brand" data-i18n="appTitle">LifePatch</span>
+        <span id="onboarding-mode-tag" class="lp-tag" data-i18n="onboardingTagNew">Voice Pack v1</span>
       </header>
 
       <div class="lp-onboarding-hero">
         <div id="onboarding-sprite-mount" class="lp-onboarding-sprite" aria-hidden="true"></div>
-        <h1 id="onboarding-heading" class="lp-onboarding-subtitle lp-view-heading" tabindex="-1">先别立太重的 Flag，种颗轻的。</h1>
+        <h1 id="onboarding-heading" class="lp-onboarding-subtitle lp-view-heading" tabindex="-1" data-i18n="onboardingHeading">Skip the heavy resolutions. Plant something light.</h1>
       </div>
 
       <form id="onboarding-form" class="lp-onboarding-form" novalidate>
         <div class="lp-voice-pack-group">
-          <span class="lp-field-label">1. 挑一只陪你吹风的小芽精</span>
-          <div id="voice-pack-list" class="lp-voice-pack-list" role="radiogroup" aria-label="词包选择"></div>
+          <span class="lp-field-label" data-i18n="onboardingStepVoicePack">1. Pick a desk sprout to keep you company</span>
+          <div id="voice-pack-list" class="lp-voice-pack-list" role="radiogroup" aria-label="Voice pack choices" data-i18n-aria-label="onboardingVoicePackAria"></div>
           <p id="voice-pack-hint" class="lp-field-hint" aria-live="polite" hidden></p>
         </div>
 
         <div class="lp-field">
-          <label class="lp-field-label" for="onboarding-vision">2. 接下来一个月，想往哪边长一点？</label>
+          <label class="lp-field-label" for="onboarding-vision" data-i18n="onboardingStepVision">2. Over the next month, which direction do you want to grow?</label>
           <textarea
             id="onboarding-vision"
             name="vision"
@@ -39,14 +39,15 @@
             rows="2"
             maxlength="120"
             required
-            placeholder="例如：把搁置的副业原型敲出来..."
+            placeholder="e.g. Ship a rough working prototype of that side project..."
+            data-i18n-placeholder="onboardingVisionPlaceholder"
           ></textarea>
-          <div id="vision-presets" class="lp-chip-group" role="group" aria-label="向阳心愿灵感"></div>
-          <span id="onboarding-vision-error" class="lp-field-error">请先写一句你想推进的心愿，或点选上方灵感词条。</span>
+          <div id="vision-presets" class="lp-chip-group" role="group" aria-label="Wish inspiration presets" data-i18n-aria-label="onboardingVisionPresetsAria"></div>
+          <span id="onboarding-vision-error" class="lp-field-error" data-i18n="onboardingVisionError">Write one wish you want to nudge forward, or tap a preset above.</span>
         </div>
 
         <div class="lp-field">
-          <label class="lp-field-label" for="onboarding-lever">3. 每天只花 5–10 分钟，最小的那一步是什么？</label>
+          <label class="lp-field-label" for="onboarding-lever" data-i18n="onboardingStepLever">3. With just 5–10 minutes a day, what is the smallest first step?</label>
           <input
             id="onboarding-lever"
             name="dailyLever"
@@ -54,14 +55,15 @@
             class="lp-input"
             maxlength="100"
             required
-            placeholder="例如：打开编辑器写 10 行或列 3 个点"
+            placeholder="e.g. Open the editor and write 10 lines or 3 bullet points"
+            data-i18n-placeholder="onboardingLeverPlaceholder"
           >
-          <span id="onboarding-lever-error" class="lp-field-error">给自己留一个 5 分钟就能碰一下的最小动作。</span>
+          <span id="onboarding-lever-error" class="lp-field-error" data-i18n="onboardingLeverError">Pick a tiny 5-minute action you can touch on low-energy days.</span>
         </div>
 
         <div class="lp-field">
-          <label class="lp-field-label" for="onboarding-antivision">4. 最容易把你拽回原地的老套路是？</label>
-          <div id="anti-vision-presets" class="lp-chip-group" role="group" aria-label="防杂草老套路"></div>
+          <label class="lp-field-label" for="onboarding-antivision" data-i18n="onboardingStepAntiVision">4. What old loop usually pulls you back to square one?</label>
+          <div id="anti-vision-presets" class="lp-chip-group" role="group" aria-label="Common drift traps" data-i18n-aria-label="onboardingAntiVisionPresetsAria"></div>
           <input
             id="onboarding-antivision"
             name="antiVision"
@@ -69,13 +71,14 @@
             class="lp-input"
             maxlength="120"
             required
-            placeholder="点选上方常见套路，或自定义一句"
+            placeholder="Tap a common loop above, or write your own"
+            data-i18n-placeholder="onboardingAntiVisionPlaceholder"
           >
-          <span id="onboarding-antivision-error" class="lp-field-error">挑一个或写一句最常把你拉回原地的老套路。</span>
+          <span id="onboarding-antivision-error" class="lp-field-error" data-i18n="onboardingAntiVisionError">Choose or jot down the loop that trips you up most often.</span>
         </div>
 
-        <button id="onboarding-submit-btn" type="submit" class="lp-btn lp-btn-primary lp-btn-block">把种子埋进土里</button>
-        <button id="onboarding-cancel-btn" type="button" class="lp-btn lp-btn-ghost lp-btn-sm lp-btn-block" hidden>先不换了，回到当前种子</button>
+        <button id="onboarding-submit-btn" type="submit" class="lp-btn lp-btn-primary lp-btn-block" data-i18n="onboardingSubmit">Plant This Seed</button>
+        <button id="onboarding-cancel-btn" type="button" class="lp-btn lp-btn-ghost lp-btn-sm lp-btn-block" data-i18n="onboardingCancelReplant" hidden>Keep my current seed</button>
       </form>
     </section>
 
@@ -86,13 +89,13 @@
           <div id="checkin-sprite-mount" class="lp-sprite-slot" aria-hidden="true"></div>
           <div class="lp-seed-meta">
             <div class="lp-brand-row">
-              <h1 id="checkin-heading" class="lp-brand lp-view-heading" tabindex="-1">LifePatch</h1>
+              <h1 id="checkin-heading" class="lp-brand lp-view-heading" tabindex="-1" data-i18n="appTitle">LifePatch</h1>
             </div>
             <p id="checkin-seed-vision" class="lp-seed-vision"></p>
           </div>
         </div>
         <div class="lp-topbar-right">
-          <div id="water-dots" class="lp-water-dots" role="img" aria-label="今日浇水进度 0/3">
+          <div id="water-dots" class="lp-water-dots" role="img" aria-label="Today's check-ins 0/3">
             <span class="lp-water-dot"></span>
             <span class="lp-water-dot"></span>
             <span class="lp-water-dot"></span>
@@ -103,8 +106,10 @@
             class="lp-icon-btn"
             commandfor="settings-dialog"
             command="show-modal"
-            aria-label="打开设置"
-            title="设置"
+            aria-label="Open settings"
+            title="Settings"
+            data-i18n-aria-label="openSettingsAria"
+            data-i18n-title="openSettingsTitle"
           >⚙</button>
         </div>
       </header>
@@ -113,7 +118,7 @@
         <span id="yesterday-patch-text" class="lp-yesterday-text"></span>
         <label class="lp-yesterday-check">
           <input id="yesterday-patch-checkbox" type="checkbox">
-          <span>已蹭了一步</span>
+          <span data-i18n="yesterdayPatchAck">Took a small step</span>
         </label>
       </div>
 
@@ -129,41 +134,43 @@
 
       <form id="checkin-form" class="lp-checkin-form" novalidate>
         <div id="checkin-state-field" class="lp-field">
-          <div id="state-capsules" class="lp-capsules" role="radiogroup" aria-label="此刻状态"></div>
-          <span id="checkin-state-error" class="lp-field-error">先选一枚最贴近此刻的状态胶囊。</span>
+          <div id="state-capsules" class="lp-capsules" role="radiogroup" aria-label="Current state" data-i18n-aria-label="stateCapsulesAria"></div>
+          <span id="checkin-state-error" class="lp-field-error" data-i18n="checkinStateError">Pick the state capsule that fits this moment best.</span>
         </div>
 
         <div class="lp-note-wrap">
-          <label class="visually-hidden" for="checkin-note-input">顺手补一句现在卡在哪或正在忙啥（可选）</label>
+          <label class="visually-hidden" for="checkin-note-input" data-i18n="checkinNoteLabel">Jot down what you're stuck on or doing (optional)</label>
           <textarea
             id="checkin-note-input"
             name="note"
             class="lp-note-input"
             maxlength="140"
-            placeholder="顺手补一句现在卡在哪/在忙啥 (可选)"
+            placeholder="Jot down what's blocking you or what you're doing (optional)"
+            data-i18n-placeholder="checkinNotePlaceholder"
           ></textarea>
           <span id="checkin-note-counter" class="lp-note-counter" aria-hidden="true">0/140</span>
         </div>
 
-        <button id="checkin-submit-btn" type="submit" class="lp-btn lp-btn-primary lp-btn-block">浇这瓢水 →</button>
+        <button id="checkin-submit-btn" type="submit" class="lp-btn lp-btn-primary lp-btn-block" data-i18n="checkinSubmitPrimary">Water check-in →</button>
       </form>
 
-      <section id="cooldown-panel" class="lp-cooldown-panel" aria-label="冷却中" hidden>
+      <section id="cooldown-panel" class="lp-cooldown-panel" aria-label="In cooldown" data-i18n-aria-label="cooldownPanelAria" hidden>
         <p id="cooldown-timer-text" class="lp-cooldown-timer"></p>
         <details id="bonus-details" class="lp-bonus-details">
-          <summary class="lp-bonus-summary">随手记一笔</summary>
+          <summary class="lp-bonus-summary" data-i18n="bonusSummary">Jot a quick note</summary>
           <form id="bonus-log-form" class="lp-bonus-body" novalidate>
-            <label class="visually-hidden" for="bonus-state-select">此刻状态</label>
+            <label class="visually-hidden" for="bonus-state-select" data-i18n="bonusStateLabel">Current state</label>
             <select id="bonus-state-select" name="state" class="lp-select"></select>
-            <label class="visually-hidden" for="bonus-note-input">随手补充一句（可选）</label>
+            <label class="visually-hidden" for="bonus-note-input" data-i18n="bonusNoteLabel">Add an optional quick note</label>
             <textarea
               id="bonus-note-input"
               name="note"
               class="lp-note-input"
               maxlength="140"
-              placeholder="突然冒出的想法、卡点或小灵感，随时记一笔..."
+              placeholder="A passing thought, snag, or spark..."
+              data-i18n-placeholder="bonusNotePlaceholder"
             ></textarea>
-            <button id="bonus-submit-btn" type="submit" class="lp-btn lp-btn-sm">存进今日记忆流</button>
+            <button id="bonus-submit-btn" type="submit" class="lp-btn lp-btn-sm" data-i18n="bonusSubmit">Save to today's log</button>
           </form>
         </details>
       </section>
@@ -175,9 +182,10 @@
           class="lp-btn lp-btn-ghost lp-btn-sm"
           commandfor="archive-dialog"
           command="show-modal"
-        >标本档案</button>
+          data-i18n="openArchiveBtn"
+        >Herbarium Archive</button>
         <div class="lp-footer-actions">
-          <button id="open-patch-seal-btn" type="button" class="lp-fold-seal" hidden>今日心愿签已结出 · 翻开</button>
+          <button id="open-patch-seal-btn" type="button" class="lp-fold-seal" hidden>Today's patch note is ready · Open</button>
         </div>
       </footer>
     </section>
@@ -185,11 +193,11 @@
     <!-- View 3: Folded Daily Patch Note / On-Demand Pruning Note -->
     <section id="view-patch-note" class="lp-view" aria-labelledby="patch-aphorism-heading" hidden>
       <header class="lp-note-topbar">
-        <button id="patch-back-btn" type="button" class="lp-btn lp-btn-ghost lp-btn-sm">← 返回</button>
+        <button id="patch-back-btn" type="button" class="lp-btn lp-btn-ghost lp-btn-sm" data-i18n="backArrow">← Back</button>
         <span id="patch-day-badge" class="lp-day-badge"></span>
       </header>
 
-      <div id="patch-pruning-badge" class="lp-pruning-badge" hidden>✂️ 给种子松松土</div>
+      <div id="patch-pruning-badge" class="lp-pruning-badge" data-i18n="patchPruningBadge" hidden>✂️ Loosen the soil</div>
 
       <article class="lp-note-card">
         <h1 id="patch-aphorism-heading" class="lp-aphorism-title lp-view-heading" tabindex="-1"></h1>
@@ -200,17 +208,17 @@
         <p
           id="patch-reflection"
           class="lp-reflection"
-          lang="zh-CN"
+          lang="en"
           aria-live="polite"
           aria-busy="false"
         ></p>
 
         <div id="patch-micro-box" class="lp-patch-box">
-          <span id="patch-micro-label" class="lp-patch-label">明日微补丁（约 5 分钟）</span>
+          <span id="patch-micro-label" class="lp-patch-label" data-i18n="patchMicroLabel">Tomorrow's Micro-Patch (~5 min)</span>
           <p
             id="patch-micro-text"
             class="lp-micro-patch"
-            lang="zh-CN"
+            lang="en"
             aria-live="polite"
             aria-busy="false"
           ></p>
@@ -218,8 +226,8 @@
 
         <div id="patch-normal-actions">
           <div id="patch-decision-buttons" class="lp-note-actions">
-            <button id="accept-patch-btn" type="button" class="lp-btn lp-btn-primary">收下这个小约定</button>
-            <button id="skip-patch-btn" type="button" class="lp-btn lp-btn-ghost">明天随缘</button>
+            <button id="accept-patch-btn" type="button" class="lp-btn lp-btn-primary" data-i18n="acceptPatchBtn">Accept this tiny pact</button>
+            <button id="skip-patch-btn" type="button" class="lp-btn lp-btn-ghost" data-i18n="skipPatchBtn">Play it by ear</button>
           </div>
           <span id="patch-decision-badge" class="lp-accepted-badge" hidden></span>
         </div>
@@ -229,7 +237,7 @@
             <button id="prune-shrink-btn" type="button" class="lp-btn lp-pruning-btn"></button>
             <button id="prune-reschedule-btn" type="button" class="lp-btn lp-pruning-btn"></button>
             <button id="prune-replant-btn" type="button" class="lp-btn lp-pruning-btn"></button>
-            <button id="prune-dismiss-btn" type="button" class="lp-btn-link lp-pruning-dismiss">先保持原样，过几天再说</button>
+            <button id="prune-dismiss-btn" type="button" class="lp-btn-link lp-pruning-dismiss" data-i18n="pruneDismissBtn">Leave as is for now — revisit in a few days</button>
           </div>
           <span id="prune-done-badge" class="lp-accepted-badge" hidden></span>
         </div>
@@ -239,32 +247,47 @@
     <!-- Dialog 1: Settings & AI Bridge -->
     <dialog id="settings-dialog" class="lp-dialog" closedby="any" aria-labelledby="settings-dialog-title">
       <div class="lp-dialog-header">
-        <h2 id="settings-dialog-title" class="lp-dialog-title">设置与偏好</h2>
+        <h2 id="settings-dialog-title" class="lp-dialog-title" data-i18n="settingsTitle">Settings & Preferences</h2>
         <button
           type="button"
           class="lp-icon-btn"
           commandfor="settings-dialog"
           command="close"
-          aria-label="关闭设置"
+          aria-label="Close settings"
+          data-i18n-aria-label="settingsCloseAria"
         >✕</button>
       </div>
 
       <form id="settings-form" novalidate>
         <div class="lp-dialog-body">
           <div class="lp-settings-section">
-            <h3 class="lp-settings-heading">提醒与冷却节奏</h3>
+            <h3 class="lp-settings-heading" data-i18n="settingsLanguageHeading">Language</h3>
+
+            <div class="lp-field">
+              <label class="lp-field-label" for="setting-language" data-i18n="settingsLanguageLabel">Display language</label>
+              <select id="setting-language" name="language" class="lp-select">
+                <option value="auto" data-i18n="settingsLanguageOptionAuto">Follow Browser Language</option>
+                <option value="en" data-i18n="settingsLanguageOptionEn">English</option>
+                <option value="zh" data-i18n="settingsLanguageOptionZh">简体中文</option>
+              </select>
+              <span class="lp-field-hint" data-i18n="settingsLanguageHint">Defaults to your Chrome UI language; switch anytime.</span>
+            </div>
+          </div>
+
+          <div class="lp-settings-section">
+            <h3 class="lp-settings-heading" data-i18n="settingsRemindersHeading">Reminders & Cooldown</h3>
 
             <div class="lp-field">
               <div class="lp-settings-row">
-                <label class="lp-field-label" for="setting-first-nudge">每日首浇唤起时间</label>
-                <button id="setting-clear-nudge-btn" type="button" class="lp-btn-link">关闭首浇提醒</button>
+                <label class="lp-field-label" for="setting-first-nudge" data-i18n="settingsFirstNudgeLabel">Daily first check-in reminder</label>
+                <button id="setting-clear-nudge-btn" type="button" class="lp-btn-link" data-i18n="settingsClearNudgeBtn">Turn off first reminder</button>
               </div>
               <input id="setting-first-nudge" name="firstNudgeTime" type="time" class="lp-input">
-              <span class="lp-field-hint">默认 09:30；清空表示仅手动打开时记录。</span>
+              <span class="lp-field-hint" data-i18n="settingsFirstNudgeHint">Default 09:30; clear to log only when you open the popup.</span>
             </div>
 
             <div class="lp-field">
-              <label class="lp-field-label" for="setting-cooldown">日间冷却间隔（120–180 分钟）</label>
+              <label class="lp-field-label" for="setting-cooldown" data-i18n="settingsCooldownLabel">Daytime cooldown (120–180 min)</label>
               <input
                 id="setting-cooldown"
                 name="cooldownMinutes"
@@ -277,91 +300,95 @@
             </div>
 
             <label class="lp-toggle-row">
-              <span>启用 ±15 分钟微随机抖动</span>
+              <span data-i18n="settingsJitterLabel">Enable ±15 min gentle jitter</span>
               <input id="setting-jitter" name="enableJitter" type="checkbox">
             </label>
 
             <label class="lp-toggle-row">
-              <span>开启桌面轻量通知</span>
+              <span data-i18n="settingsNotificationsLabel">Show lightweight desktop notifications</span>
               <input id="setting-notifications" name="enableNotifications" type="checkbox">
             </label>
           </div>
 
           <div class="lp-settings-section">
-            <h3 class="lp-settings-heading">智能签文引擎</h3>
+            <h3 class="lp-settings-heading" data-i18n="settingsAiHeading">Patch Note Engine</h3>
 
             <div class="lp-field">
-              <label class="lp-field-label" for="setting-ai-provider">生成模式</label>
+              <label class="lp-field-label" for="setting-ai-provider" data-i18n="settingsAiProviderLabel">Generation mode</label>
               <select id="setting-ai-provider" name="aiProvider" class="lp-select">
-                <option value="off">仅本地精品词包（零配置离线）</option>
-                <option value="chrome-builtin">Chrome 内置本地 AI（LanguageModel）</option>
-                <option value="openai-compatible">自定义 BYOK 接口（OpenAI 兼容）</option>
+                <option value="off" data-i18n="settingsAiProviderOff">Local curated voice pack only (offline)</option>
+                <option value="chrome-builtin" data-i18n="settingsAiProviderChrome">Chrome Built-in AI (LanguageModel)</option>
+                <option value="openai-compatible" data-i18n="settingsAiProviderByok">Custom BYOK endpoint (OpenAI-compatible)</option>
               </select>
             </div>
 
             <div id="settings-chrome-ai-box" class="lp-ai-progress-wrap" hidden>
-              <p id="chrome-ai-status-text" class="lp-ai-status" aria-live="polite">检测浏览器内置模型状态中…</p>
+              <p id="chrome-ai-status-text" class="lp-ai-status" aria-live="polite" data-i18n="chromeAiStatusInitial">Checking Chrome built-in model status…</p>
               <progress
                 id="chrome-ai-progress"
                 class="lp-progress"
                 max="1"
                 value="0"
-                aria-label="Chrome 本地模型下载进度"
+                aria-label="Chrome local model download progress"
+                data-i18n-aria-label="chromeAiProgressAria"
                 hidden
               ></progress>
-              <button id="chrome-ai-download-btn" type="button" class="lp-btn lp-btn-sm" hidden>下载 / 启用浏览器本地模型</button>
+              <button id="chrome-ai-download-btn" type="button" class="lp-btn lp-btn-sm" data-i18n="chromeAiDownloadBtn" hidden>Download / Enable Local Model</button>
             </div>
 
             <div id="settings-byok-box" class="lp-settings-section" hidden>
               <div class="lp-field">
-                <label class="lp-field-label" for="setting-byok-endpoint">接口地址（Endpoint）</label>
+                <label class="lp-field-label" for="setting-byok-endpoint" data-i18n="byokEndpointLabel">API Endpoint</label>
                 <input
                   id="setting-byok-endpoint"
                   name="endpoint"
                   type="url"
                   class="lp-input"
-                  placeholder="https://api.deepseek.com/v1/chat/completions"
+                  placeholder="https://api.openai.com/v1/chat/completions"
+                  data-i18n-placeholder="byokEndpointPlaceholder"
                 >
-                <span id="setting-byok-endpoint-error" class="lp-field-error">请填写合法的 HTTPS 接口地址。</span>
+                <span id="setting-byok-endpoint-error" class="lp-field-error" data-i18n="byokEndpointError">Enter a valid HTTPS endpoint URL.</span>
               </div>
 
               <div class="lp-field">
-                <label class="lp-field-label" for="setting-byok-model">模型名称（Model）</label>
+                <label class="lp-field-label" for="setting-byok-model" data-i18n="byokModelLabel">Model Name</label>
                 <input
                   id="setting-byok-model"
                   name="model"
                   type="text"
                   class="lp-input"
-                  placeholder="deepseek-chat"
+                  placeholder="gpt-4o-mini"
+                  data-i18n-placeholder="byokModelPlaceholder"
                 >
               </div>
 
               <div class="lp-field">
-                <label class="lp-field-label" for="setting-byok-apikey">API Key（仅保存在本地）</label>
+                <label class="lp-field-label" for="setting-byok-apikey" data-i18n="byokApiKeyLabel">API Key (stored locally only)</label>
                 <input
                   id="setting-byok-apikey"
                   name="apiKey"
                   type="password"
                   class="lp-input"
                   placeholder="sk-..."
+                  data-i18n-placeholder="byokApiKeyPlaceholder"
                 >
               </div>
             </div>
           </div>
 
           <div class="lp-settings-section">
-            <h3 class="lp-settings-heading">种子与本地记忆</h3>
+            <h3 class="lp-settings-heading" data-i18n="settingsMemoryHeading">Seed & Local Memory</h3>
             <div class="lp-dialog-actions">
-              <button id="settings-export-btn" type="button" class="lp-btn lp-btn-sm">导出 JSON 备份</button>
-              <button id="settings-replant-btn" type="button" class="lp-btn lp-btn-ghost lp-btn-sm">重启一颗新种子</button>
+              <button id="settings-export-btn" type="button" class="lp-btn lp-btn-sm" data-i18n="settingsExportBtn">Export JSON Backup</button>
+              <button id="settings-replant-btn" type="button" class="lp-btn lp-btn-ghost lp-btn-sm" data-i18n="settingsReplantBtn">Plant a New Seed</button>
             </div>
             <p id="settings-status-msg" class="lp-ai-status" aria-live="polite"></p>
           </div>
         </div>
 
         <div class="lp-dialog-footer">
-          <button type="button" class="lp-btn lp-btn-ghost lp-btn-sm" commandfor="settings-dialog" command="close">取消</button>
-          <button id="settings-save-btn" type="submit" class="lp-btn lp-btn-primary lp-btn-sm">保存设置</button>
+          <button type="button" class="lp-btn lp-btn-ghost lp-btn-sm" commandfor="settings-dialog" command="close" data-i18n="cancel">Cancel</button>
+          <button id="settings-save-btn" type="submit" class="lp-btn lp-btn-primary lp-btn-sm" data-i18n="saveSettings">Save Settings</button>
         </div>
       </form>
     </dialog>
@@ -369,68 +396,71 @@
     <!-- Dialog 2: Herbarium Archive & Seed Treehole -->
     <dialog id="archive-dialog" class="lp-dialog" closedby="any" aria-labelledby="archive-dialog-title">
       <div class="lp-dialog-header">
-        <h2 id="archive-dialog-title" class="lp-dialog-title">植物标本档案</h2>
+        <h2 id="archive-dialog-title" class="lp-dialog-title" data-i18n="archiveTitle">Herbarium Archive</h2>
         <button
           type="button"
           class="lp-icon-btn"
           commandfor="archive-dialog"
           command="close"
-          aria-label="关闭档案"
+          aria-label="Close archive"
+          data-i18n-aria-label="archiveCloseAria"
         >✕</button>
       </div>
 
       <div class="lp-dialog-body">
         <div class="lp-settings-section">
-          <h3 class="lp-settings-heading">心愿签时间轴</h3>
+          <h3 class="lp-settings-heading" data-i18n="archiveNotesHeading">Patch Note Timeline</h3>
           <div id="archive-notes-list" class="lp-archive-list"></div>
         </div>
 
         <div class="lp-settings-section">
-          <h3 class="lp-settings-heading">历史种子树洞</h3>
+          <h3 class="lp-settings-heading" data-i18n="archiveSeedsHeading">Past Seed Treehole</h3>
           <div id="archive-seeds-list" class="lp-archived-seeds"></div>
         </div>
       </div>
 
       <div class="lp-dialog-footer">
-        <button type="button" class="lp-btn lp-btn-ghost lp-btn-sm" commandfor="archive-dialog" command="close">收起</button>
+        <button type="button" class="lp-btn lp-btn-ghost lp-btn-sm" commandfor="archive-dialog" command="close" data-i18n="close">Close</button>
       </div>
     </dialog>
 
     <!-- Dialog 3: Pruning Quick Micro-Edit -->
     <dialog id="pruning-dialog" class="lp-dialog" closedby="any" aria-labelledby="pruning-dialog-title">
       <div class="lp-dialog-header">
-        <h2 id="pruning-dialog-title" class="lp-dialog-title">给种子松松土</h2>
+        <h2 id="pruning-dialog-title" class="lp-dialog-title" data-i18n="pruningDialogTitle">Loosen the Soil</h2>
         <button
           type="button"
           class="lp-icon-btn"
           commandfor="pruning-dialog"
           command="close"
-          aria-label="关闭修枝面板"
+          aria-label="Close pruning panel"
+          data-i18n-aria-label="pruningDialogCloseAria"
         >✕</button>
       </div>
 
       <form id="pruning-form" class="lp-pruning-form" novalidate>
         <div class="lp-dialog-body">
           <div id="pruning-shrink-fields" class="lp-field" hidden>
-            <label class="lp-field-label" for="pruning-lever-input">把每天最小动作剪轻到 2 分钟能碰一下</label>
+            <label class="lp-field-label" for="pruning-lever-input" data-i18n="pruningLeverLabel">Trim the daily step down to something you can touch in 2 minutes</label>
             <input
               id="pruning-lever-input"
               name="newDailyLever"
               type="text"
               class="lp-input"
               maxlength="100"
-              placeholder="例如：仅打开文档并写下第 1 句"
+              placeholder="e.g. Just open the file and write 1 line"
+              data-i18n-placeholder="pruningLeverPlaceholder"
             >
-            <span class="lp-field-error">请填写剪轻后的最小动作。</span>
+            <span class="lp-field-error" data-i18n="pruningLeverError">Enter a lighter minimum action.</span>
           </div>
 
           <div id="pruning-reschedule-fields" class="lp-settings-section" hidden>
             <div class="lp-field">
-              <label class="lp-field-label" for="pruning-nudge-input">首浇唤起时段</label>
+              <label class="lp-field-label" for="pruning-nudge-input" data-i18n="pruningNudgeLabel">First reminder time</label>
               <input id="pruning-nudge-input" name="newFirstNudgeTime" type="time" class="lp-input">
             </div>
             <div class="lp-field">
-              <label class="lp-field-label" for="pruning-cooldown-input">日间冷却间隔（120–180 分钟）</label>
+              <label class="lp-field-label" for="pruning-cooldown-input" data-i18n="pruningCooldownLabel">Daytime cooldown (120–180 min)</label>
               <input
                 id="pruning-cooldown-input"
                 name="newCooldownMinutes"
@@ -445,8 +475,8 @@
         </div>
 
         <div class="lp-dialog-footer">
-          <button type="button" class="lp-btn lp-btn-ghost lp-btn-sm" commandfor="pruning-dialog" command="close">取消</button>
-          <button id="pruning-confirm-btn" type="submit" class="lp-btn lp-btn-primary lp-btn-sm">确认调整</button>
+          <button type="button" class="lp-btn lp-btn-ghost lp-btn-sm" commandfor="pruning-dialog" command="close" data-i18n="cancel">Cancel</button>
+          <button id="pruning-confirm-btn" type="submit" class="lp-btn lp-btn-primary lp-btn-sm" data-i18n="confirmChanges">Apply Change</button>
         </div>
       </form>
     </dialog>

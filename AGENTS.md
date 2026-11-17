@@ -1,150 +1,181 @@
-# AGENTS.md — LifePatch 工程与产品守则
+# AGENTS.md — LifePatch Engineering & Product Guardrails
 
-本文档定义 `/home/jake/projects/lifepatch` 工作区的全局架构红线、Chrome Manifest V3 规范、现代 Web Platform 原语约束以及产品人格护栏。所有在此仓库中编写代码、修改文案或审查实现的 Agent 与开发者均须严格遵守。
-
----
-
-## 1. 唯一事实来源（Single Sources of Truth）
-
-任何需求或技术细节存在疑问时，按以下优先级查阅文档，**严禁自行臆造规则或回退到传统打卡/宠物养成套路**：
-
-1. **[PRODUCT.md](file:///home/jake/projects/lifepatch/PRODUCT.md)**：产品定位、[blog.md](file:///home/jake/projects/lifepatch/blog.md) 控制论方法论映射、60 秒埋种与日间动态冷却闭环、按需修枝阈值、防社死视觉线框，以及 v1 `desk-buddy` 完整词包资产（预设词、15 条时段问候、20 条胶囊回响、24 张折角心愿签、4 张修枝签）。
-2. **[TECH_ARCH.md](file:///home/jake/projects/lifepatch/TECH_ARCH.md)**：目录职责边界、CSS `light-dark()` Tokens、现代 Web UI 原语规范、`chrome.storage.local` 三层记忆 Schema、`Temporal` 时间引擎、本地确定性匹配器、双模 AI 桥接与 MV3 最小权限规范。
-3. **[PLAN.md](file:///home/jake/projects/lifepatch/PLAN.md)**：MVP 分阶段实施路线图、单测矩阵与验收清单。
-4. **[DESIGN.md](file:///home/jake/projects/lifepatch/DESIGN.md)**：早期合并版设计白皮书归档（若与 `PRODUCT.md` / `TECH_ARCH.md` 细节不一致，一律以前两者为准）。
+This document defines the global architectural red lines, Chrome Manifest V3 constraints, modern Web Platform requirements, bilingual i18n standards, and persona guardrails for `/home/jake/projects/lifepatch`. Every agent and contributor editing code, copy, or docs in this repository must follow these rules strictly.
 
 ---
 
-## 2. 技术栈边界与浏览器支持策略
+## 1. Single Sources of Truth
 
-- **零构建原生架构（Zero-Build Vanilla Stack）**：
-  - 仅使用 **Vanilla HTML5 + Modern CSS + 原生 ES Modules (`.js` / `.mjs`)**。
-  - **严禁引入** Webpack、Vite、Rollup、Parcel、Babel、TypeScript 编译链、React/Vue/Svelte、Tailwind CSS 或任何运行时 npm 依赖，确保仓库根目录可直接通过 `chrome://extensions`「加载已解压的扩展程序」运行。
-  - 如需类型标注，统一在 `.js` 文件中使用标准 JSDoc（`@typedef` / `@param` / `@returns`），严格对齐 [TECH_ARCH.md](file:///home/jake/projects/lifepatch/TECH_ARCH.md#L230-L303) 的数据结构。
-- **Browser Support**: Target Chromium / Chrome Extension MV3 (`minimum_chrome_version` 135, primary runtime Chrome 148+). Allow Newly Available and Chromium-shipped features; never load external CDN polyfills (blocked by MV3 CSP), and only include zero-dependency local fallbacks `<= 20` lines where needed for Chrome 135–150 compatibility.
-- **本地开发与单测运行时**：
-  - 当前宿主环境的 Node.js（v24.21.0）位于 `/home/jake/.nvm/versions/node/v24.21.0/bin/node`（非交互式 Shell 的默认 `PATH` 可能未加载 nvm）。运行脚本或 `node:test` 单元测试时，优先直接调用该绝对路径二进制文件。
+Whenever requirements or technical details are in doubt, consult these documents in priority order. **Never invent traditional streak/pet-game mechanics or override documented rules:**
+
+1. **[docs/PRODUCT.md](docs/PRODUCT.md)** ([简体中文](docs/zh/PRODUCT.md)): Product positioning, cybernetic loop mapping, 60-second seed planting & daytime dynamic cooldown loop, on-demand pruning thresholds, workplace-safe wireframes, and bilingual `desk-buddy` voice-pack structure.
+2. **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** ([简体中文](docs/zh/ARCHITECTURE.md)): Module boundaries, CSS `light-dark()` tokens, modern Web UI primitives, `chrome.storage.local` three-layer memory schemas, `Temporal` + `i18n` engines, deterministic matcher, dual-mode AI bridge, and MV3 minimal permissions.
+3. **[docs/METHODOLOGY.md](docs/METHODOLOGY.md)** ([简体中文](docs/zh/METHODOLOGY.md)): Distilled behavioral psychology, teleology, identity defense, and cybernetic self-calibration loop (Goal/Vision, Lever, Anti-Vision, Steering/Sampling, Pruning/Calibration).
+
+*(Legacy merged/bootstrap files `DESIGN.md`, `PLAN.md`, `PRODUCT.md`, `TECH_ARCH.md`, and `blog.md` have been consolidated into `docs/` and `docs/zh/`.)*
 
 ---
 
-## 3. 目录结构与模块解耦铁律
+## 2. Tech Stack Boundaries & Browser Support Policy
+
+- **Zero-Build Vanilla Stack**:
+  - Use **only Vanilla HTML5 + Modern CSS + Native ES Modules (`.js` / `.mjs`)**.
+  - **Strictly forbid** Webpack, Vite, Rollup, Parcel, Babel, TypeScript compilation chains, React/Vue/Svelte, Tailwind CSS, or any runtime npm dependencies. The repository root must load directly via `chrome://extensions` → **Load unpacked**.
+  - Express types via standard JSDoc (`@typedef` / `@param` / `@returns`) aligned strictly with the schemas in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#3-data-structures--three-layer-local-memory-schema).
+- **Browser Support**:
+  - Target Chromium / Chrome Extension MV3 (`minimum_chrome_version`: `"135"`, primary runtime Chrome 148+).
+  - Allow Newly Available and Chromium-shipped Web Platform features; **never** load external CDN polyfills (blocked by MV3 CSP), and only include zero-dependency local fallbacks `<= 20` lines where needed for Chrome 135–150 compatibility.
+- **Local Development & Test Runtime**:
+  - Node.js v24.21.0 is located at `/home/jake/.nvm/versions/node/v24.21.0/bin/node` (non-interactive shells may not load nvm `PATH`). Always invoke this absolute binary path directly when running verification scripts or `node --test`.
+
+---
+
+## 3. Directory Structure, Module Decoupling & Bilingual i18n Rules
 
 ```text
 lifepatch/
-├── manifest.json                 # Chrome MV3 清单 (minimum_chrome_version: "135")
-├── icons/                        # 精确尺寸 PNG 图标: icon-16.png, icon-48.png, icon-128.png
+├── README.md                     # Open-source English entry README (links to docs/ & docs/zh/)
+├── AGENTS.md                     # Authoritative engineering & product guardrails
+├── manifest.json                 # Chrome MV3 manifest (default_locale: "en", min Chrome 135)
+├── _locales/
+│   ├── en/messages.json          # English MV3 extension name, description, action title
+│   └── zh_CN/messages.json       # Simplified Chinese MV3 extension metadata
+├── icons/                        # Exact RGBA PNGs: icon-16.png, icon-48.png, icon-128.png
 ├── background/
-│   └── service-worker.js         # 无状态事件中心 (ES Module)
+│   └── service-worker.js         # Stateless MV3 event hub (ES Module)
 ├── data/
+│   ├── locales/
+│   │   └── ui.js                 # Pure zero-DOM bilingual ('en' / 'zh') UI copy dictionary
 │   └── voice-packs/
-│       ├── index.js              # 词包注册表与元数据 (含预留槽位 gentle-moss / zen-blade)
-│       └── desk-buddy.js         # MVP 首版「通透冷幽默·办公桌搭子」完整词包资产
+│       ├── index.js              # Locale-aware VoicePack registry (desk-buddy + upcoming slots)
+│       ├── desk-buddy.js         # Simplified Chinese desk-buddy corpus (DESK_BUDDY_PACK)
+│       └── desk-buddy.en.js      # Idiomatic English desk-buddy corpus (DESK_BUDDY_PACK_EN)
 ├── engine/
-│   ├── time.js                   # Temporal + Intl.DurationFormat 本地日历与冷却引擎
-│   ├── storage.js                # chrome.storage.local 三层记忆读写、跨日重置与 14 天清理
-│   ├── matcher.js                # 8 大轨迹母题判定、16 卡去重轮询、按需修枝阈值扫描
-│   └── ai-bridge.js              # Chrome LanguageModel + BYOK OpenAI 兼容接口 + 8s 静默降级
+│   ├── i18n.js                   # Pure zero-DOM locale detection, normalization & resolution
+│   ├── time.js                   # Temporal + Intl.DurationFormat local calendar & cooldown engine
+│   ├── storage.js                # chrome.storage.local 3-layer memory, rollover & 14-day pruning
+│   ├── matcher.js                # 8 trajectory archetypes, 16-card non-repeat, pruning scanner
+│   └── ai-bridge.js              # Chrome LanguageModel + BYOK OpenAI-compatible + 8s silent fallback
 ├── popup/
-│   ├── popup.html                # <meta name="color-scheme" content="light dark"> + 声明式弹窗
-│   ├── popup.css                 # light-dark() Tokens, @starting-style, :has(), anchor positioning
-│   ├── popup.js                  # 视图状态机、View Transitions 焦点迁移、IME 安全输入
+│   ├── popup.html                # <meta name="color-scheme" content="light dark"> + declarative dialogs
+│   ├── popup.css                 # light-dark() tokens, @starting-style, :has(), anchor positioning
+│   ├── popup.js                  # View state machine, View Transitions focus routing, IME safety
 │   └── components/
-│       ├── sprout-sprite.js      # 36×36px 1.5px 描边小芽精 SVG 与 6 种微表情控制器
-│       └── herbarium-branch.js   # 21 天植物标本几何枝条 SVG 与果点悬停提示卡
-├── scripts/                      # 零依赖构建辅助与校验脚本 (如图标生成、MV3 静态审计)
-└── tests/                        # 基于 node:test 的纯逻辑与模拟环境单元测试
+│       ├── sprout-sprite.js      # 36×36px 1.5px-stroke sprout SVG & 6-mood expression controller
+│       └── herbarium-branch.js   # 21-day botanical herbarium SVG & popover="hint" fruit dots
+├── docs/
+│   ├── PRODUCT.md                # English product specification
+│   ├── ARCHITECTURE.md           # English technical architecture specification
+│   ├── METHODOLOGY.md            # English cybernetic self-calibration methodology
+│   └── zh/
+│       ├── README.md             # Simplified Chinese open-source README
+│       ├── PRODUCT.md            # Simplified Chinese product specification
+│       ├── ARCHITECTURE.md       # Simplified Chinese technical architecture specification
+│       └── METHODOLOGY.md        # Simplified Chinese cybernetic methodology companion
+├── scripts/
+│   ├── gen-icons.mjs             # Zero-dependency PNG icon generator
+│   └── verify-extension.mjs      # Static MV3/CSP/CSS/JS/Five-Nevers audit + test runner
+└── tests/                        # node:test suites (*.test.mjs)
 ```
 
-- **单向依赖红线**：`data/*` 与 `engine/*` **严禁引用 `document`、`window` 或任何 Popup DOM API**，确保它们可以在 `background/service-worker.js`、`popup/popup.js` 以及 Node.js `node:test` 环境中无差别运行。
-- **话术与逻辑解耦**：所有面向用户的问候语、胶囊回响、预设词条与本地签文**必须从 `data/voice-packs/` 读取**，严禁把 `desk-buddy` 的文案硬编码进 `engine/` 或 `popup/` 组件逻辑。
+- **Unidirectional Dependency Red Line**: `data/*` and `engine/*` **MUST NEVER reference `document`, `window`, or any Popup DOM API** (enforced by `scripts/verify-extension.mjs`), guaranteeing they run identically in `background/service-worker.js`, `popup/popup.js`, and Node.js `node:test`.
+- **Copy–Logic Decoupling**: All user-facing greetings, echoes, presets, folded notes, pruning messages, validation errors, and UI labels MUST come from `data/voice-packs/` and `data/locales/ui.js`. Never hardcode `desk-buddy` or UI copy inside `engine/` or `popup/` logic.
+- **English-First Comments/Docs & Bilingual i18n Rules**:
+  - **Code Comments & JSDoc**: All source code comments, JSDoc blocks, and test descriptions in `engine/`, `background/`, `popup/`, `scripts/`, `tests/`, and `data/voice-packs/` MUST be written in clear, idiomatic English (zero CJK inside code comments). Intentional Chinese strings belong strictly in localized copy/data (`_locales/zh_CN/messages.json`, `data/locales/ui.js`, `data/voice-packs/desk-buddy.js`, `docs/zh/*`, and explicit CJK semantic-friction patterns/tests).
+  - **MV3 `_locales/`**: `manifest.json` must declare `"default_locale": "en"` and reference `__MSG_extName__`, `__MSG_extDescription__`, and `__MSG_extActionTitle__` backed by `_locales/en/messages.json` and `_locales/zh_CN/messages.json`.
+  - **Pure `engine/i18n.js`**: Inspects ONLY the supplied `globalScope` (`chrome.i18n.getUILanguage()`, `navigator.languages[0]`, `navigator.language`) without falling back to ambient `globalThis.navigator` when an explicit scope is passed; supports `'auto' | 'en' | 'zh'` preference resolution and maps `'zh-CN'` / `'en'` via `toHtmlLang()`.
+  - **Pure `data/locales/ui.js`**: Covers every static HTML label, placeholder, `aria-label`, `title`, status message, validation error, empty state, tooltip, storage archive reason, matcher summary, and settings control across `'en'` and `'zh'`.
+  - **Voice-Pack Bilingual Parity (`data/voice-packs/desk-buddy.en.js`)**: Must preserve 100% schema, ID, and count parity with `desk-buddy.js` using genuinely idiomatic, dry-witted English (never literal translations of Chinese *xiehouyu*), obeying all Five Nevers.
 
 ---
 
-## 4. Chrome Extension Manifest V3 强制红线
+## 4. Chrome Extension Manifest V3 Mandatory Red Lines
 
-1. **纯净 MV3 清单**：必须使用 `"manifest_version": 3` 与 `"minimum_chrome_version": "135"`；严禁出现 `browser_action`、持久化 `background.page` 等 MV2 废弃字段。
-2. **极小化权限边界（守住心理隐私安全感）**：
-   - `"permissions"` **仅允许 `["storage", "alarms", "notifications"]`**。
-   - **严禁申请** `tabs`、`activeTab`、`scripting`、`history`、`bookmarks` 或必选 `<all_urls>` 权限；**严禁注入任何 `content_scripts`**。插件绝不读取用户正在浏览的网页。
-3. **无状态 Service Worker（`background/service-worker.js`）**：
-   - **顶层同步监听**：`chrome.runtime.onInstalled`、`chrome.runtime.onStartup`、`chrome.alarms.onAlarm`、`chrome.runtime.onMessage`、`chrome.notifications.onClicked` **必须在模块顶层同步注册**，严禁嵌套在 `async` 函数或回调之后注册。
-   - **零内存全局状态**：严禁使用模块级全局变量缓存业务状态（SW 闲置约 30 秒即休眠销毁）；所有状态读写必须经由 `chrome.storage.local`（或瞬态 `chrome.storage.session`）。
-   - **禁用定时器**：严禁在 SW 中使用 `setTimeout` / `setInterval` 做定时调度，一律使用 `chrome.alarms`。
-   - **异步消息约定**：统一使用 `async/await`；`chrome.runtime.onMessage` 如需异步调用 `sendResponse`，内部使用 `async` IIFE 包裹并在顶层同步 `return true`。
-4. **CSP 与真实图标校验**：
-   - HTML 中**严禁任何内联 `<script>` 或内联事件属性**（如 `onclick`、`onsubmit`），所有交互统一在外部模块 JS 中绑定或使用原生声明式属性（`commandfor` / `popovertarget`）。
-   - `manifest.json` 的 `icons` / `action.default_icon` 与 `chrome.notifications.create()` 的 `iconUrl` **必须指向真实存在且像素尺寸严格匹配的 PNG 文件**（`16×16`、`48×48`、`128×128`），严禁引用缺失路径或尺寸不符的图片。
-5. **BYOK 可选域名授权的用户手势铁律**：
-   - 在 `manifest.json` 声明 `"optional_host_permissions": ["https://*/*"]`。
-   - 当用户在设置面板启用 `openai-compatible` 自定义接口并点击保存时，**必须在点击事件处理函数的首个同步执行栈内立即调用 `chrome.permissions.request({ origins: [originPattern] })`**——在此调用之前**绝不能有任何 `await` 语句**（如提前 `await chrome.storage.local.get(...)` 会消耗用户手势上下文并导致 Chrome 直接拒绝弹窗报错）。
-
----
-
-## 5. 现代 Web Platform 与无障碍实现红线
-
-### 5.1 主题、色彩与排版（`popup.html` / `popup.css`）
-- **首帧防闪白（No Dark-Mode FOUC）**：`popup.html` 的 `<head>` 中必须在 `<link rel="stylesheet">` **之前**声明 `<meta name="color-scheme" content="light dark">`。
-- **响应式语义色板**：`:root` 声明 `color-scheme: light dark;`、`accent-color: var(--lp-accent);`、`scrollbar-width: thin; scrollbar-color: var(--lp-border-strong) transparent;`，并使用 `light-dark()` 定义全部语义 Token（保留 `@media (prefers-color-scheme: dark)` 兜底，详见 [TECH_ARCH.md](file:///home/jake/projects/lifepatch/TECH_ARCH.md#L55-L147)）。**严禁对 `scrollbar-color` 添加任何 CSS `transition`**。
-- **中文排版与读屏降噪**：
-  - `text-wrap: balance` **仅限用于 `<= 6` 行的短标题与引导语**（`.lp-aphorism-title`、`.lp-slot-prompt`），严禁全局应用；多行正文（`.lp-reflection`、`.lp-micro-patch`）使用 `text-wrap: pretty`。
-  - 纯装饰性伪元素字符必须提供空读屏替代文本并保留旧语法回退：`content: " →"; content: " →" / "";`。
-
-### 5.2 本地日历与冷却时间引擎（`engine/time.js`）
-- **严禁 UTC 零点漂移 Bug**：每日进度必须在**用户本地时间 `00:00`** 重置。**绝对禁止**使用 `new Date().toISOString().split('T')[0]` 获取当日日期（在 `UTC+8` 时区会导致早上 `08:00` 才重置）。
-- **优先使用 `Temporal` 与 `Intl.DurationFormat`**：使用 `Temporal.Now.plainDateISO()`、`Temporal.PlainTime`、`Temporal.ZonedDateTime.until()`（检查 `diff.sign <= 0`）配合 `new Intl.DurationFormat('zh-CN', { style: 'long' })`，并保留 [TECH_ARCH.md](file:///home/jake/projects/lifepatch/TECH_ARCH.md#L314-L360) 中 `<= 20` 行的零依赖本地 `Date` 回退逻辑。
-
-### 5.3 双模 AI 引擎与不可信输出防护（`engine/ai-bridge.js`）
-- **Chrome 内置 `LanguageModel` 规范**：
-  - 仅检测全局 `'LanguageModel' in self`（**严禁**使用已废弃的 `window.ai.languageModel` 或 `aiLanguageModelOriginTrial`）。
-  - 先调用 `LanguageModel.availability({ expectedInputs: [{ type: 'text', languages: ['zh'] }], expectedOutputs: [{ type: 'text', languages: ['zh'] }] })`；当状态为 `'downloadable'` 或 `'downloading'` 时，**绝不在页面加载时自动触发下载**，必须由用户在设置中点击明确按钮触发 `LanguageModel.create({ monitor })`，并通过带标签的 `<progress max="1">` 与 `aria-live="polite"` 展示下载进度。
-  - 会话通过 `initialPrompts` 注入 System Prompt，单次生成调用 `await baseSession.clone()`，并在 `try ... finally` 中确保执行 `taskSession.destroy()`。
-  - 结构化输出使用 `responseConstraint: schema` 对象，**Schema 中严禁设置 `maxLength`**（防止端侧模型临近长度上限时吐出高密度外语或乱码表情）；字数收敛在 JS 端温和截断。
-- **8 秒超时与静默降级铁律**：
-  - 向 `taskSession.prompt(userPrompt, { responseConstraint, signal: AbortSignal.timeout(8000) })` 及外部 BYOK `fetch(..., { signal: AbortSignal.timeout(8000) })` 传入超时信号（注意：`signal` 传给 `prompt()` 而非 `create()`）。
-  - 任何超时、网络离线、权限拒绝或 JSON 字段缺失，**必须无感静默回退至 `engine/matcher.js` 本地精品签文池**，严禁弹窗报错阻塞用户看签。
-- **防 XSS 渲染红线**：AI 生成字段与用户手打备注一律通过 `element.textContent = value` 渲染（容器标注 `lang="zh-CN"` 与 `aria-live="polite"`，生成中置 `aria-busy="true"`），**严禁使用 `innerHTML`**。
-
-### 5.4 交互原语、动效与输入无障碍（`popup/`）
-- **单向历翻页过渡（View Transitions）**：
-  - 视图切换统一走 `document.startViewTransition(() => renderView(next))`（带特性检测回退）。
-  - 仅在右下角折角印章与签文卡片标题之间共享单一 `view-transition-name: patch-seal`（标题设 `width: fit-content`），过渡完成后立即在 `transition.finished.finally()` 中清理临时名称，并**编程将焦点移动到新视图的 `tabindex="-1"` 主标题上**。
-- **声明式 `<dialog>` 与顶层动画**：
-  - 设置、标本档案与修枝微调弹窗统一使用 `<dialog closedby="any" aria-labelledby="...">` 搭配 `<button type="button" commandfor="..." command="show-modal | close">`（**严禁在同一按钮上同时放置 `popovertarget` 和 `commandfor`**），并为 Chrome `< 134` 补充 `<= 15` 行的点击遮罩边界关闭回退。
-  - `<dialog>` 与 `[popover]` 退场动画采用 `@starting-style` + `transition-property: opacity, scale, display, overlay;`，**`transition-behavior: allow-discrete;` 必须单独成行写在其他 `transition-*` 属性之后**。
-- **标本果点悬停预览（`popover="hint"` + Anchor Positioning）**：
-  - 果点按钮声明 `<button type="button" class="lp-fruit-dot" interestfor="fruit-hint-N" popovertarget="fruit-hint-N" popovertargetaction="show" aria-label="...">`——**必须显式指定 `popovertargetaction="show"`**，避免悬停已打开时点击反而关闭。
-  - CSS 锚点定位（`position-area: block-start; position-try-fallbacks: flip-block; container-type: anchored;` 与 `@container anchored(fallback: flip-block)`）必须包裹在 `@supports (position-area: block-start)` 中，并提供 `@supports not (...)` 底部预览条回退与 Chrome `< 151` 的 `beforetoggle` `popover="auto"` 降级。
-- **自适应输入框与中文 IME 防误触**：
-  - 140 字随手记 `<textarea>` 使用 `field-sizing: content; width: 100%; height: auto; min-block-size: 2lh; max-block-size: 5lh;`（**必须保留显式 `width: 100%`** 防止空内容水平塌缩）。
-  - 所有监听 `Enter` 快捷键的输入控件**必须先拦截 `if (event.isComposing || event.keyCode === 229) return;`**，防止中文拼音选词回车误触提交。
-- **`:has()` 状态驱动与独立变换动效**：
-  - 5 枚状态胶囊使用原生 `<input type="radio">` + `.lp-capsule:has(input:checked)` 控制选中样式；建档校验使用 `.lp-field:has(:user-invalid)` 并同步更新 `aria-invalid` 与礼貌播报区。
-  - 小芽精 `.lp-sprite` 与 `.lp-sprite-leaf` 基础态必须预先声明单位变换基线 `translate: 0 0; rotate: 0deg; scale: 1;`（防止触发动画瞬间新建层叠上下文引起抖动）；所有位移/缩放微表情必须包裹在 `@media (prefers-reduced-motion: no-preference)` 内（**严禁**写 `* { animation-duration: 0.01ms !important; }`）。
+1. **Pure MV3 Manifest**:
+   - Must declare `"manifest_version": 3` and `"minimum_chrome_version": "135"`.
+   - Strictly forbid `browser_action`, `page_action`, persistent `background.page`, `content_scripts`, or `host_permissions`.
+2. **Minimal Permission Boundary (Protecting Psychological Safety)**:
+   - `"permissions"` is strictly limited to `["storage", "alarms", "notifications"]`.
+   - **Strictly forbid** `tabs`, `activeTab`, `scripting`, `history`, `bookmarks`, or `<all_urls>`; **strictly forbid** injecting any `content_scripts`. LifePatch never reads what web pages the user is visiting.
+3. **Stateless Service Worker (`background/service-worker.js`)**:
+   - **Top-Level Synchronous Listeners**: `chrome.runtime.onInstalled`, `chrome.runtime.onStartup`, `chrome.alarms.onAlarm`, `chrome.runtime.onMessage`, and `chrome.notifications.onClicked` **MUST be registered synchronously at module top level** — never inside an `async` function or deferred callback.
+   - **Zero Module-Global Business State**: Never cache mutable business state in module-level variables (MV3 Service Workers suspend after ~30s idle); read/write all state via `chrome.storage.local` (or transient `chrome.storage.session`).
+   - **No Timers**: Never use `setTimeout` or `setInterval` in the Service Worker; always use `chrome.alarms`.
+   - **Async Messaging**: Use `async/await`; when `chrome.runtime.onMessage` responds asynchronously, wrap work in an `async` IIFE and synchronously `return true` at top level.
+4. **CSP & Real Icon Verification**:
+   - **Zero inline `<script>` tags** and **zero inline event attributes** (`onclick`, `onsubmit`, any `on*=`) in HTML; attach handlers in external ES modules or use native declarative attributes (`commandfor` / `popovertarget`).
+   - `manifest.json` `icons` / `action.default_icon` and `chrome.notifications.create()` `iconUrl` MUST point to existing RGBA PNG files with exact dimensions (`16×16`, `48×48`, `128×128`).
+5. **BYOK Optional Domain Permission User-Gesture Iron Rule**:
+   - Declare exactly `"optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]` in `manifest.json`. Plain `http://` is allowed **only** for local endpoints (e.g. Ollama, LM Studio); local endpoints request the port-less pattern (`http://localhost/*`), which Chrome matches on every port, while remote HTTPS endpoints request their exact `${origin}/*`.
+   - When the user enables `openai-compatible` and saves settings, **`chrome.permissions.request({ origins: [originPattern] })` MUST be called inside the click/submit handler's first synchronous execution turn** — **ZERO `await` statements may appear before this call** (even `await chrome.storage.local.get(...)` consumes the user-gesture token and causes Chrome to reject the permission prompt).
 
 ---
 
-## 6. 产品美学与文案人格红线（「五不原则」）
+## 5. Modern Web Platform & Accessibility Red Lines
 
-### 6.1 工位防社死视觉底线
-- **画布尺寸**：Popup 固定宽度 **`360px`**，自适应高度控制在 **`440px ~ 520px`**，严禁出现横向滚动条。
-- **气质锚点**：**Linear + Notion AI + 单向历**。低饱和鼠尾草绿（Light `#4D7C66` / Dark `#76A88F`）、暖白纸感/深石板底色、`36×36px` `1.5px` 极细描边小芽精、`21` 天植物标本几何枝条、右下角日历折角印章。
-- **绝对禁用元素**：卡通宝箱爆炸动效、高饱和草地/粉红爱心、游戏式血条/经验条（`XP` / `LV.9`）、`连续打卡 N 天` 连胜徽章、断签红色感叹号或植物枯萎死亡画面。
+### 5.1 Theme, Color & Typography (`popup.html` / `popup.css`)
+- **No Dark-Mode FOUC**: `<meta name="color-scheme" content="light dark">` MUST appear in `<head>` **BEFORE** `<link rel="stylesheet">`.
+- **Adaptive Semantic Palette**: `:root` declares `color-scheme: light dark;`, `accent-color: var(--lp-accent);`, `scrollbar-width: thin; scrollbar-color: var(--lp-border-strong) transparent;`, and `light-dark()` semantic tokens with `@media (prefers-color-scheme: dark)` fallback (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#21-color-anti-fouc-theming--typography-tokens)). **NEVER apply a CSS `transition` to `scrollbar-color`**.
+- **Editorial Wrapping & Screen-Reader Hygiene**:
+  - Apply `text-wrap: balance` **ONLY** to short headings and prompts `<= 6` lines (`.lp-aphorism-title`, `.lp-slot-prompt`, `.lp-view-heading`) — **NEVER inside `*` global rules**. Multi-line copy (`.lp-reflection`, `.lp-micro-patch`) uses `text-wrap: pretty`.
+  - Decorative pseudo-element glyphs require empty screen-reader alt text with legacy fallback: `content: " →"; content: " →" / "";`.
 
-### 6.2 话术与 AI Prompt 必须死守的「五不原则」
-1. **不说教不评判**：严禁出现“你应该”“你要自律”“你又拖延了”“加油冲鸭”等爹味监督或廉价鸡汤。
-2. **不低幼不油腻**：严禁出现“宝宝”“人家”“亲亲”“抱抱举高高”等低幼撒娇词，保持成年工位老友间松弛、通透、略带冷幽默的平视感。
-3. **不制造愧疚感**：哪怕用户连点“无意识摸鱼”或“卡住逃避”，甚至连续几天未打开插件，也一律给予温和接纳（把诚实看见状态本身视为校准的起点）。
-4. **不给宏大建议**：所有「明日微补丁」必须具体到 **5 分钟内可完成的物理动作**（如“打开文档先敲 3 行废话”），禁止“明天做好时间规划”之类的空话。
-5. **不越界臆测**：严格基于用户的 `SeedProfile`、打卡轨迹与手打随手记回应，绝不做任何医疗或心理病理贴标签。
+### 5.2 Local Calendar & Cooldown Engine (`engine/time.js`)
+- **Zero UTC Midnight Drift**: Daily progress resets at **`00:00` local time**. **NEVER** use `new Date().toISOString().split('T')[0]` (or `.slice(0, 10)`), which drifts reset to `08:00` in `UTC+8`.
+- **Prefer `Temporal` & `Intl.DurationFormat`**: Use `Temporal.Now.plainDateISO()`, `Temporal.PlainTime`, and `Temporal.ZonedDateTime.until()` (checking `diff.sign <= 0`) paired with locale-aware `new Intl.DurationFormat(intlLocale, { style: 'long' })`, retaining `<= 20`-line zero-dependency local `Date` fallbacks.
+
+### 5.3 Dual-Mode AI Engine & Untrusted Output Protection (`engine/ai-bridge.js`)
+- **Chrome Built-in `LanguageModel` Rules**:
+  - Inspect ONLY `'LanguageModel' in self` / `globalScope` (**NEVER** deprecated `window.ai`, `self.ai`, `globalThis.ai`, or `aiLanguageModelOriginTrial`).
+  - Probe `LanguageModel.availability({ expectedInputs: [{ type: 'text', languages: [lang] }], expectedOutputs: [{ type: 'text', languages: [lang] }] })` first. When `'downloadable'` or `'downloading'`, **NEVER trigger download automatically on load** — call `LanguageModel.create({ monitor })` only inside an explicit user click handler, displaying a labeled `<progress max="1">` and `aria-live="polite"` status.
+  - Pass system prompt via `initialPrompts`, clone per task (`await baseSession.clone()`), and always call `taskSession.destroy()` inside `try ... finally`.
+  - Use `responseConstraint: schema` and **NEVER include `maxLength` anywhere inside the JSON Schema** (prevents on-device models from emitting foreign gibberish or emoji spam near limits); enforce gentle truncation in JS instead.
+- **8-Second Timeout & Silent Fallback**:
+  - Pass `signal: AbortSignal.timeout(8000)` to `taskSession.prompt(...)` (NOT `create()`) and BYOK `fetch(...)`.
+  - Any timeout, offline error, permission denial, or malformed JSON **MUST silently fall back to `engine/matcher.js`** — never block the user with an error alert.
+- **Anti-XSS Rendering**: Render all AI-generated fields and handwritten notes via `element.textContent = value` (with active `lang` attribute matching `toHtmlLang(locale)`, `aria-live="polite"`, and `aria-busy="true"/"false"`). **NEVER assign `.innerHTML`**.
+
+### 5.4 Interaction Primitives, Motion & Input Accessibility (`popup/`)
+- **View Transitions (`document.startViewTransition`)**:
+  - Wrap view switches in `document.startViewTransition(() => ...)` (with feature-detection fallback).
+  - Share ONLY a single morph anchor `view-transition-name: patch-seal` between the folded seal button and the note card heading (`width: fit-content`), clear temporary names in `transition.finished.finally()`, and **programmatically move `.focus()` to the new view's `tabindex="-1"` heading**.
+- **Declarative `<dialog>` & Top-Layer Transitions**:
+  - Settings, Archive, and Pruning dialogs MUST use `<dialog closedby="any" aria-labelledby="...">` paired with `<button type="button" commandfor="..." command="show-modal | close">` (**NEVER place both `popovertarget` and `commandfor` on the same element**), with a `<= 15`-line backdrop-rect click fallback for Chrome `< 134`.
+  - Top-layer animations use `@starting-style` + `transition-property: opacity, scale, display, overlay;`, with **`transition-behavior: allow-discrete;` on its own line AFTER all other `transition-*` properties**.
+- **Herbarium Fruit-Dot Tooltips (`popover="hint"` + Anchor Positioning)**:
+  - Each fruit dot MUST declare `<button type="button" class="lp-fruit-dot" interestfor="fruit-hint-N" popovertarget="fruit-hint-N" popovertargetaction="show" aria-label="...">` — **`popovertargetaction="show"` is mandatory** so clicking an already-hovered tooltip doesn't toggle it closed.
+  - Wrap `position-area: block-start`, `position-try-fallbacks: flip-block`, `container-type: anchored`, and `@container anchored(fallback: flip-block)` strictly inside `@supports (position-area: block-start)`, and provide a `@supports not (...)` bottom preview bar fallback. `popover="hint"` has shipped since Chrome 133, below `minimum_chrome_version`, so **no** `beforetoggle` downgrade to `popover="auto"` is needed (changing a popover's type inside `beforetoggle` makes `showPopover()` throw).
+- **Auto-Sizing `<textarea>` & CJK IME Safety**:
+  - The 140-char note `<textarea>` uses `field-sizing: content; width: 100%; height: auto; min-block-size: 2lh; max-block-size: 5lh;` (explicit `width: 100%` is mandatory to prevent horizontal collapse).
+  - Guard every `Enter`-to-submit listener with `if (event.isComposing || event.keyCode === 229) return;` so Chinese/CJK IME candidate confirmation never submits prematurely.
+- **`:has()` State Styling & Individual Transform Motion**:
+  - State capsules use native `<input type="radio">` + `.lp-capsule:has(input:checked)`; onboarding validation uses `.lp-field:has(:user-invalid)` synced with `aria-invalid` and `#lp-announcer`.
+  - Pre-declare identity transform baselines (`translate: 0 0; rotate: 0deg; scale: 1;`) on `.lp-sprite` and `.lp-sprite-leaf` to prevent stacking-context jitter; wrap all motion transforms in `@media (prefers-reduced-motion: no-preference)` (**NEVER** write `* { animation-duration: 0.01ms !important; }`).
 
 ---
 
-## 7. 交付前自检清单（Definition of Done）
+## 6. Product Aesthetics & Copy Persona Guardrails ("Five Nevers")
 
-每次完成功能开发或修改后，Agent 必须在结束回合前逐项确认：
+### 6.1 Workplace-Safe Visual Baseline
+- **Canvas**: Fixed **`360px`** width, adaptive **`440px–520px`** height, zero horizontal scrollbars.
+- **Aesthetic Anchor**: **Linear + Notion AI + One-Way Calendar**. Low-saturation sage green (Light `#4D7C66` / Dark `#76A88F`), warm paper / deep slate surfaces, `36×36px` `1.5px`-stroke sprout, `21`-day geometric herbarium branch, bottom-right folded seal.
+- **Strictly Banned Elements**: Cartoon treasure-chest explosions, neon lawns or pink hearts, XP/HP bars (`LV.9`), `N-day streak` badges, red missed-day warnings, or wilting/dying plants.
 
-- [ ] **单测全绿**：执行 `/home/jake/.nvm/versions/node/v24.21.0/bin/node --test tests/*.test.mjs` 全部通过。
-- [ ] **MV3 与图标合规**：`manifest.json` 合法且所有引用文件路径存在；`icons/icon-{16,48,128}.png` 为真实 PNG 且宽高像素精确对应。
-- [ ] **CSP 零违规**：全局扫描 `.html` 无内联 `<script>` 与 `on*=` 属性；全局扫描 `.js` 无动态 `innerHTML` 注入。
-- [ ] **时区与手势安全**：代码中无 `toISOString().split('T')[0]`；`chrome.permissions.request` 与 `LanguageModel.create` 下载分支之前无前置 `await`。
-- [ ] **无障碍与动效合规**：`<head>` 含 `<meta name="color-scheme" content="light dark">`；`View Transitions` 含焦点路由；IME `isComposing` 已拦截；`prefers-reduced-motion` 已覆盖。
+### 6.2 The "Five Nevers" (Enforced Across EN/ZH Copy & AI Prompts)
+1. **Never preach or judge**: Forbid condescending lecturing or hustle clichés (EN: *"you should"*, *"be more disciplined"*, *"you procrastinated again"*, *"no excuses"*; ZH: 「你应该」「你要自律」「你又拖延了」「加油冲鸭」).
+2. **Never infantilize or get saccharine**: Forbid baby talk or cutesy pet names (EN: *"sweetie"*, *"honey"*, *"bestie"*, *"uwu"*; ZH: 「宝宝」「人家」「亲亲」「抱抱举高高」). Maintain the calm, dry-witted voice of an equal desk companion.
+3. **Never manufacture guilt**: Even consecutive `drift` / `avoid` taps or missed days receive gentle acceptance — honest noticing is already the start of steering.
+4. **Never give grand vague advice**: Every `microPatch` must be a concrete physical action executable in **`<= 5` minutes** (e.g., *"Open the file and write 3 throwaway lines"*), never *"plan your time better tomorrow"*.
+5. **Never overstep or diagnose**: Respond strictly from `SeedProfile`, check-in logs, and rolling memory; zero medical, clinical, or psychological diagnoses (never cite ADHD, depression, anxiety disorders, etc.).
+
+---
+
+## 7. Definition of Done Checklist
+
+Before ending any implementation or documentation task, verify every item:
+
+- [ ] **Verification & Unit Tests Green**: Run `/home/jake/.nvm/versions/node/v24.21.0/bin/node scripts/verify-extension.mjs` (Checks A–G) and `/home/jake/.nvm/versions/node/v24.21.0/bin/node --test tests/*.test.mjs` with zero failures.
+- [ ] **MV3, `_locales/` & Icons Compliant**: `manifest.json` valid, `_locales/{en,zh_CN}/messages.json` valid, all referenced paths exist, and `icons/icon-{16,48,128}.png` are real RGBA PNGs with exact pixel dimensions.
+- [ ] **Zero CSP/XSS Violations**: Zero inline `<script>` or `on*=` attributes in `.html`; zero `.innerHTML` in `.js`; zero `document`/`window` identifiers in `data/*` or `engine/*`.
+- [ ] **Timezone & Gesture Safety**: Zero `toISOString().split('T')[0]`; zero `await` statements prior to `chrome.permissions.request` or `LanguageModel.create` download triggers.
+- [ ] **Accessibility, Motion & Bilingual Parity**: `<head>` includes `<meta name="color-scheme" content="light dark">` before stylesheets; View Transitions route focus; IME `isComposing` + `keyCode === 229` guarded; `prefers-reduced-motion` honored; English-first comments/docs and EN/ZH Five Nevers compliance verified.

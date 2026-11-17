@@ -4,8 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { UI_COPY } from '../data/locales/ui.js';
+import { DESK_BUDDY_PACK, DESK_BUDDY_PACK_EN } from '../data/voice-packs/index.js';
 import {
   createMemoryStorageArea,
+  reconcileDayRollover,
+  recordCheckIn,
   saveDailyNote,
   saveSeedProfile,
   updateUserSettings,
@@ -319,7 +323,48 @@ function matchesSelector(node, selector) {
   if (radioNameMatch) {
     return node.tagName === 'INPUT' && node.getAttribute('name') === radioNameMatch[1];
   }
+  const attrValMatch = s.match(/^\[([a-zA-Z0-9-]+)="([^"]*)"\]$/);
+  if (attrValMatch) {
+    return node.getAttribute(attrValMatch[1]) === attrValMatch[2];
+  }
+  const attrMatch = s.match(/^\[([a-zA-Z0-9-]+)\]$/);
+  if (attrMatch) {
+    return node.hasAttribute(attrMatch[1]);
+  }
   return false;
+}
+
+function appendParsedHtmlFragment(container, fragmentHtml, doc) {
+  const cleanHtml = String(fragmentHtml || '').replace(/<!--[\s\S]*?-->/g, '');
+  const stack = [container];
+  const tokenRe = /<(\/?)([a-zA-Z0-9-]+)([^>]*)>|([^<]+)/g;
+  let tok;
+  while ((tok = tokenRe.exec(cleanHtml)) !== null) {
+    if (tok[4] !== undefined) {
+      const txt = tok[4].trim();
+      if (txt && stack[stack.length - 1]) {
+        stack[stack.length - 1].textContent += tok[4].replace(/\s+/g, ' ').trim();
+      }
+      continue;
+    }
+    const isClosing = tok[1] === '/';
+    const tag = tok[2].toLowerCase();
+    const attrStr = tok[3] || '';
+    if (isClosing) {
+      if (stack.length > 1 && stack[stack.length - 1].tagName.toLowerCase() === tag) {
+        stack.pop();
+      }
+      continue;
+    }
+    const el = doc.createElement(tag);
+    for (const [k, v] of parseAttrs(attrStr).entries()) {
+      el.setAttribute(k, v);
+    }
+    stack[stack.length - 1].appendChild(el);
+    if (!VOID_TAGS.has(tag) && !attrStr.trim().endsWith('/')) {
+      stack.push(el);
+    }
+  }
 }
 
 function buildStubDocumentFromHtml(htmlString, { supportViewTransition = true } = {}) {
@@ -328,6 +373,8 @@ function buildStubDocumentFromHtml(htmlString, { supportViewTransition = true } 
 
   const doc = {
     activeElement: null,
+    documentElement: null,
+    head: null,
     body: null,
     createElement(tag) {
       return createDomElement(tag, 'http://www.w3.org/1999/xhtml', doc);
@@ -355,13 +402,15 @@ function buildStubDocumentFromHtml(htmlString, { supportViewTransition = true } 
         }
         return null;
       };
-      return visit(doc.body);
+      return visit(doc.documentElement || doc.body);
     },
     querySelectorAll(selector) {
-      return doc.body ? doc.body.querySelectorAll(selector) : [];
+      const root = doc.documentElement || doc.body;
+      return root ? root.querySelectorAll(selector) : [];
     },
     querySelector(selector) {
-      return doc.body ? doc.body.querySelector(selector) : null;
+      const root = doc.documentElement || doc.body;
+      return root ? root.querySelector(selector) : null;
     },
   };
 
@@ -374,40 +423,37 @@ function buildStubDocumentFromHtml(htmlString, { supportViewTransition = true } 
   }
   doc.getViewTransitionCalls = () => viewTransitionCalls;
 
-  const bodyMatch = htmlString.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
-  const bodyHtml = (bodyMatch ? bodyMatch[1] : htmlString).replace(/<!--[\s\S]*?-->/g, '');
-  const rootBody = doc.createElement('body');
-  doc.body = rootBody;
-
-  const stack = [rootBody];
-  const tokenRe = /<(\/?)([a-zA-Z0-9-]+)([^>]*)>|([^<]+)/g;
-  let tok;
-  while ((tok = tokenRe.exec(bodyHtml)) !== null) {
-    if (tok[4] !== undefined) {
-      const txt = tok[4].trim();
-      if (txt && stack[stack.length - 1]) {
-        stack[stack.length - 1].textContent += tok[4].replace(/\s+/g, ' ').trim();
-      }
-      continue;
-    }
-    const isClosing = tok[1] === '/';
-    const tag = tok[2].toLowerCase();
-    const attrStr = tok[3] || '';
-    if (isClosing) {
-      if (stack.length > 1 && stack[stack.length - 1].tagName.toLowerCase() === tag) {
-        stack.pop();
-      }
-      continue;
-    }
-    const el = doc.createElement(tag);
-    for (const [k, v] of parseAttrs(attrStr).entries()) {
-      el.setAttribute(k, v);
-    }
-    stack[stack.length - 1].appendChild(el);
-    if (!VOID_TAGS.has(tag) && !attrStr.trim().endsWith('/')) {
-      stack.push(el);
+  const rootHtml = doc.createElement('html');
+  const htmlOpenMatch = htmlString.match(/<html\b([^>]*)>/i);
+  if (htmlOpenMatch) {
+    for (const [k, v] of parseAttrs(htmlOpenMatch[1]).entries()) {
+      rootHtml.setAttribute(k, v);
+      if (k === 'lang') rootHtml.lang = v;
     }
   }
+  doc.documentElement = rootHtml;
+
+  const headMatch = htmlString.match(/<head\b([^>]*)>([\s\S]*?)<\/head>/i);
+  if (headMatch) {
+    const rootHead = doc.createElement('head');
+    for (const [k, v] of parseAttrs(headMatch[1]).entries()) {
+      rootHead.setAttribute(k, v);
+    }
+    appendParsedHtmlFragment(rootHead, headMatch[2], doc);
+    rootHtml.appendChild(rootHead);
+    doc.head = rootHead;
+  }
+
+  const bodyMatch = htmlString.match(/<body\b([^>]*)>([\s\S]*?)<\/body>/i);
+  const rootBody = doc.createElement('body');
+  if (bodyMatch) {
+    for (const [k, v] of parseAttrs(bodyMatch[1]).entries()) {
+      rootBody.setAttribute(k, v);
+    }
+  }
+  appendParsedHtmlFragment(rootBody, bodyMatch ? bodyMatch[2] : htmlString, doc);
+  rootHtml.appendChild(rootBody);
+  doc.body = rootBody;
 
   return doc;
 }
@@ -467,7 +513,7 @@ test('Onboarding flow: voicePack preview slots, validation, preset fill, and see
     doc,
     storageArea,
     nowFn: () => nowMs,
-    globalScope: { chrome: fakeChrome },
+    globalScope: { chrome: fakeChrome, navigator: { language: 'zh-CN' } },
   });
 
   try {
@@ -537,7 +583,7 @@ test('Check-in -> IME guard -> Cooldown + Bonus Log -> Primary #3 -> Morph Seal 
     doc,
     storageArea,
     nowFn: () => currentNowMs,
-    globalScope: { chrome: fakeChrome },
+    globalScope: { chrome: fakeChrome, navigator: { language: 'zh-CN' } },
   });
 
   try {
@@ -617,7 +663,7 @@ test('Check-in -> IME guard -> Cooldown + Bonus Log -> Primary #3 -> Morph Seal 
     doc,
     storageArea,
     nowFn: () => nextDayMs,
-    globalScope: { chrome: fakeChrome },
+    globalScope: { chrome: fakeChrome, navigator: { language: 'zh-CN' } },
   });
   try {
     assert.equal(doc.getElementById('yesterday-patch-bar').hidden, false);
@@ -633,7 +679,7 @@ test('Check-in -> IME guard -> Cooldown + Bonus Log -> Primary #3 -> Morph Seal 
     doc,
     storageArea,
     nowFn: () => missedDayMs,
-    globalScope: { chrome: fakeChrome },
+    globalScope: { chrome: fakeChrome, navigator: { language: 'zh-CN' } },
   });
   try {
     assert.equal(doc.getElementById('missed-day-banner').hidden, false);
@@ -641,6 +687,59 @@ test('Check-in -> IME guard -> Cooldown + Bonus Log -> Primary #3 -> Morph Seal 
   } finally {
     app.destroy();
   }
+});
+
+test('Open popup refreshes the check-in view when the service worker rolls the day over', async () => {
+  const storageArea = createMemoryStorageArea();
+  // Local-time constructors keep the midnight crossing valid in any machine time zone.
+  const day1Ms = new Date(2026, 4, 1, 23, 50).getTime();
+  await saveSeedProfile(
+    { vision: 'Ship the prototype', dailyLever: 'Write 5 lines', antiVision: 'Doomscrolling' },
+    { storageArea, now: day1Ms }
+  );
+  await recordCheckIn({ state: 'progress' }, { storageArea, now: day1Ms });
+
+  const listeners = new Set();
+  const fakeChrome = {
+    runtime: { async sendMessage() { return { ok: true }; } },
+    storage: {
+      onChanged: {
+        addListener: (fn) => listeners.add(fn),
+        removeListener: (fn) => listeners.delete(fn),
+      },
+    },
+  };
+
+  let currentNowMs = day1Ms;
+  const doc = buildStubDocumentFromHtml(POPUP_HTML);
+  const app = await initPopupApp({
+    doc,
+    storageArea,
+    nowFn: () => currentNowMs,
+    globalScope: { chrome: fakeChrome, navigator: { language: 'en-US' } },
+  });
+
+  try {
+    assert.equal(listeners.size, 1);
+    assert.equal(doc.getElementById('cooldown-panel').hidden, false);
+
+    // Simulate the service worker's midnight alarm reconciling storage from another context.
+    currentNowMs = new Date(2026, 4, 2, 0, 1).getTime();
+    const before = (await storageArea.get('runtimeState')).runtimeState;
+    await reconcileDayRollover({ storageArea, now: currentNowMs });
+    const after = (await storageArea.get('runtimeState')).runtimeState;
+    for (const fn of listeners) {
+      fn({ runtimeState: { oldValue: before, newValue: after } }, 'local');
+    }
+    await new Promise((r) => setTimeout(r, 20));
+
+    assert.equal(app.getState().runtimeState.lastReconciledDate, '2026-05-02');
+    assert.equal(app.getState().todayPrimaryLogs.length, 0);
+    assert.equal(doc.getElementById('cooldown-panel').hidden, true);
+  } finally {
+    app.destroy();
+  }
+  assert.equal(listeners.size, 0, 'destroy() removes the storage listener');
 });
 
 test('On-demand Pruning Note flow: triggers pruning view, shrink micro-edit, and replant archive', async () => {
@@ -673,7 +772,7 @@ test('On-demand Pruning Note flow: triggers pruning view, shrink micro-edit, and
     doc,
     storageArea,
     nowFn: () => nowMs,
-    globalScope: {},
+    globalScope: { navigator: { language: 'zh-CN' } },
   });
 
   try {
@@ -801,7 +900,11 @@ test('Settings BYOK permissions.request runs synchronously before await + Chrome
     doc,
     storageArea,
     nowFn: () => baseTime,
-    globalScope: { chrome: globalThis.chrome, LanguageModel: fakeLanguageModel },
+    globalScope: {
+      chrome: globalThis.chrome,
+      navigator: { language: 'zh-CN' },
+      LanguageModel: fakeLanguageModel,
+    },
   });
 
   try {
@@ -832,11 +935,219 @@ test('Settings BYOK permissions.request runs synchronously before await + Chrome
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(app.getState().userSettings.aiProvider, 'openai-compatible');
 
+    // Local http endpoint (e.g. Ollama) also requests its declared port-less origin synchronously
+    for (const [endpoint, expected] of [
+      ['http://localhost:11434/v1/chat/completions', 'http://localhost/*'],
+      ['http://127.0.0.1:1234/v1/chat/completions', 'http://127.0.0.1/*'],
+    ]) {
+      requestedOrigins = null;
+      doc.getElementById('open-settings-btn').click();
+      doc.getElementById('setting-ai-provider').value = 'openai-compatible';
+      doc.getElementById('setting-byok-endpoint').value = endpoint;
+      doc.getElementById('settings-form').requestSubmit();
+      assert.deepEqual(requestedOrigins, [expected]);
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(app.getState().userSettings.llmConfig.endpoint, endpoint);
+    }
+
+    // Non-local plain http is rejected before any permission prompt
+    requestedOrigins = null;
+    doc.getElementById('open-settings-btn').click();
+    doc.getElementById('setting-byok-endpoint').value = 'http://api.example.com/v1/chat/completions';
+    doc.getElementById('settings-form').requestSubmit();
+    assert.equal(requestedOrigins, null);
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(app.getState().userSettings.llmConfig.endpoint, 'http://127.0.0.1:1234/v1/chat/completions');
+
     // JSON export redacts API key
     await updateUserSettings({ aiProvider: 'openai-compatible' }, { storageArea });
     doc.getElementById('settings-export-btn').click();
     await new Promise((r) => setTimeout(r, 15));
     assert.match(doc.getElementById('settings-status-msg').textContent, /API Key 已隐藏/);
+  } finally {
+    app.destroy();
+    globalThis.chrome = prevChrome;
+  }
+});
+
+test('English (en-US) end-to-end onboarding + check-in + live language switching (auto -> zh -> en) without reload', async () => {
+  const storageArea = createMemoryStorageArea();
+  let nowMs = Date.parse('2026-05-01T09:15:00Z');
+
+  let permSyncCalledBeforeMicrotask = false;
+  let requestedOrigins = null;
+  const sentMessages = [];
+
+  const fakeChrome = {
+    runtime: {
+      async sendMessage(msg) {
+        sentMessages.push(msg);
+        return { ok: true };
+      },
+    },
+    permissions: {
+      request(opts) {
+        requestedOrigins = opts.origins;
+        permSyncCalledBeforeMicrotask = true;
+        return Promise.resolve(true);
+      },
+    },
+  };
+  const prevChrome = globalThis.chrome;
+  globalThis.chrome = fakeChrome;
+
+  function collectSvgAriaLabels(root) {
+    const labels = [];
+    const visit = (node) => {
+      if (!node) return;
+      if (node.tagName === 'SVG') {
+        const lbl = node.getAttribute('aria-label');
+        if (lbl) labels.push(lbl);
+      }
+      for (const child of node.children || []) visit(child);
+    };
+    visit(root);
+    return labels;
+  }
+
+  const doc = buildStubDocumentFromHtml(POPUP_HTML);
+  const app = await initPopupApp({
+    doc,
+    storageArea,
+    nowFn: () => nowMs,
+    globalScope: { chrome: fakeChrome, navigator: { language: 'en-US' } },
+  });
+
+  try {
+    // 1. Initial 'auto' + en-US hydration across static [data-i18n*] nodes and voice-pack preview
+    assert.equal(app.getLocale(), 'en');
+    assert.equal(doc.documentElement.getAttribute('lang'), 'en');
+    assert.equal(doc.getElementById('onboarding-heading').textContent, UI_COPY.en.onboardingHeading);
+    assert.equal(
+      doc.getElementById('onboarding-vision').getAttribute('placeholder'),
+      UI_COPY.en.onboardingVisionPlaceholder,
+    );
+    assert.equal(doc.getElementById('open-settings-btn').getAttribute('aria-label'), UI_COPY.en.openSettingsAria);
+    assert.equal(doc.getElementById('open-settings-btn').getAttribute('title'), UI_COPY.en.openSettingsTitle);
+    assert.equal(doc.getElementById('open-archive-btn').textContent, UI_COPY.en.openArchiveBtn);
+
+    const deskBuddyBtn = doc.getElementById('voice-pack-list').children[0];
+    assert.ok(deskBuddyBtn.textContent.includes(DESK_BUDDY_PACK_EN.name));
+
+    // 2. Onboarding in English via preset chips
+    doc.getElementById('vision-presets').querySelectorAll('.lp-chip')[0].click();
+    doc.getElementById('anti-vision-presets').querySelectorAll('.lp-chip')[0].click();
+    doc.getElementById('onboarding-form').requestSubmit();
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(doc.getElementById('view-checkin').hidden, false);
+    assert.ok(doc.getElementById('checkin-seed-vision').textContent.startsWith('Wish: '));
+    assert.equal(doc.getElementById('checkin-submit-btn').textContent, UI_COPY.en.checkinSubmitPrimary);
+    const checkinLabelsEn = collectSvgAriaLabels(doc.getElementById('view-checkin'));
+    assert.ok(
+      checkinLabelsEn.some((l) => l.includes('herbarium')),
+      `Expected English herbarium SVG aria-label, got ${JSON.stringify(checkinLabelsEn)}`,
+    );
+    assert.ok(doc.getElementById('checkin-sprite-mount').children.length > 0);
+
+    // 3. Three primary English check-ins -> cooldown copy -> folded seal -> English patch note
+    doc.getElementById('state-capsules').querySelectorAll('input[name="state"]')[0].checked = true;
+    doc.getElementById('checkin-note-input').value = 'Wrote the first outline';
+    doc.getElementById('checkin-form').requestSubmit();
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(doc.getElementById('cooldown-panel').hidden, false);
+    assert.ok(
+      doc.getElementById('cooldown-timer-text').textContent.includes('Next check-in ready in '),
+    );
+
+    nowMs += 3 * 3600_000;
+    app.renderCheckinView();
+    doc.getElementById('state-capsules').querySelectorAll('input[name="state"]')[1].checked = true;
+    doc.getElementById('checkin-form').requestSubmit();
+    await new Promise((r) => setTimeout(r, 25));
+
+    nowMs += 3 * 3600_000;
+    app.renderCheckinView();
+    doc.getElementById('state-capsules').querySelectorAll('input[name="state"]')[0].checked = true;
+    doc.getElementById('checkin-form').requestSubmit();
+    await new Promise((r) => setTimeout(r, 30));
+
+    assert.equal(doc.getElementById('open-patch-seal-btn').hidden, false);
+    assert.equal(doc.getElementById('open-patch-seal-btn').textContent, UI_COPY.en.patchSealReady);
+    doc.getElementById('open-patch-seal-btn').click();
+    await new Promise((r) => setTimeout(r, 30));
+
+    assert.equal(doc.getElementById('view-patch-note').hidden, false);
+    assert.equal(doc.getElementById('patch-back-btn').textContent, UI_COPY.en.backArrow);
+    assert.equal(doc.getElementById('patch-micro-label').textContent, UI_COPY.en.patchMicroLabel);
+    assert.ok(doc.getElementById('patch-aphorism-heading').textContent.length > 0);
+    assert.ok(sentMessages.some((m) => m.type === 'LP_NOTE_OPENED'));
+
+    // Return to check-in view so herbarium fruit dot is rendered
+    doc.getElementById('patch-back-btn').click();
+    await new Promise((r) => setTimeout(r, 15));
+    const fruitDotsEn = doc.querySelectorAll('.lp-fruit-dot');
+    assert.equal(fruitDotsEn.length, 1);
+    assert.match(fruitDotsEn[0].getAttribute('aria-label'), /Day 1/);
+
+    // 4. Open Settings, configure BYOK + switch language 'auto' -> 'zh', verify synchronous permissions.request AND live DOM/SVG update
+    doc.getElementById('open-settings-btn').click();
+    assert.equal(doc.getElementById('setting-language').value, 'auto');
+    doc.getElementById('setting-language').value = 'zh';
+    doc.getElementById('setting-ai-provider').value = 'openai-compatible';
+    doc.getElementById('setting-byok-endpoint').value = 'https://api.example.com/v1/chat/completions';
+    doc.getElementById('setting-byok-model').value = 'gpt-4o-mini';
+    doc.getElementById('setting-byok-apikey').value = 'sk-en-zh-test';
+
+    doc.getElementById('settings-form').requestSubmit();
+    assert.equal(
+      permSyncCalledBeforeMicrotask,
+      true,
+      'chrome.permissions.request must be called synchronously before any await',
+    );
+    assert.deepEqual(requestedOrigins, ['https://api.example.com/*']);
+
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(app.getState().userSettings.language, 'zh');
+    assert.equal(app.getLocale(), 'zh');
+    assert.equal(doc.documentElement.getAttribute('lang'), 'zh-CN');
+    assert.ok(doc.getElementById('checkin-seed-vision').textContent.startsWith('心愿：'));
+    assert.equal(doc.getElementById('open-archive-btn').textContent, UI_COPY.zh.openArchiveBtn);
+    assert.equal(doc.getElementById('open-settings-btn').getAttribute('aria-label'), UI_COPY.zh.openSettingsAria);
+    assert.equal(doc.getElementById('open-settings-btn').getAttribute('title'), UI_COPY.zh.openSettingsTitle);
+    assert.equal(doc.getElementById('open-patch-seal-btn').textContent, UI_COPY.zh.patchSealRevisit);
+
+    const checkinLabelsZh = collectSvgAriaLabels(doc.getElementById('view-checkin'));
+    assert.ok(
+      checkinLabelsZh.some((l) => l.includes('植物标本枝条')),
+      `Expected Chinese herbarium SVG aria-label, got ${JSON.stringify(checkinLabelsZh)}`,
+    );
+    const fruitDotsZh = doc.querySelectorAll('.lp-fruit-dot');
+    assert.equal(fruitDotsZh.length, 1);
+    assert.match(fruitDotsZh[0].getAttribute('aria-label'), /第 1 天/);
+
+    // 5. Switch language 'zh' -> 'en' live without reload
+    doc.getElementById('open-settings-btn').click();
+    doc.getElementById('setting-ai-provider').value = 'off';
+    doc.getElementById('setting-language').value = 'en';
+    doc.getElementById('settings-form').requestSubmit();
+    await new Promise((r) => setTimeout(r, 30));
+
+    assert.equal(app.getState().userSettings.language, 'en');
+    assert.equal(app.getLocale(), 'en');
+    assert.equal(doc.documentElement.getAttribute('lang'), 'en');
+    assert.ok(doc.getElementById('checkin-seed-vision').textContent.startsWith('Wish: '));
+    assert.equal(doc.getElementById('open-archive-btn').textContent, UI_COPY.en.openArchiveBtn);
+    assert.equal(doc.getElementById('open-settings-btn').getAttribute('aria-label'), UI_COPY.en.openSettingsAria);
+    assert.equal(doc.getElementById('open-settings-btn').getAttribute('title'), UI_COPY.en.openSettingsTitle);
+    const checkinLabelsEnAfter = collectSvgAriaLabels(doc.getElementById('view-checkin'));
+    assert.ok(
+      checkinLabelsEnAfter.some((l) => /herbarium/i.test(l)),
+      `Expected English herbarium SVG aria-label after switch, got ${JSON.stringify(checkinLabelsEnAfter)}`,
+    );
+    const fruitDotsEnAfter = doc.querySelectorAll('.lp-fruit-dot');
+    assert.match(fruitDotsEnAfter[0].getAttribute('aria-label'), /Day 1/);
   } finally {
     app.destroy();
     globalThis.chrome = prevChrome;

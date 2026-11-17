@@ -4,6 +4,9 @@
  * Zero DOM dependencies; zero hardcoded voice-pack copy.
  */
 
+import { t } from '../data/locales/ui.js';
+import { DEFAULT_VOICE_PACK_ID, getVoicePack } from '../data/voice-packs/index.js';
+import { detectBrowserLocale, normalizeLocale } from './i18n.js';
 import { daysBetweenPlainDates, getLocalToday } from './time.js';
 
 const RECENT_CARD_LIMIT = 16;
@@ -123,12 +126,66 @@ export function selectNonRepeatingCard(cards = [], recentCardIds = [], randomFn 
 }
 
 /**
- * Evaluate deterministic on-demand pruning rules 1–3 subject to a 5-calendar-day lock.
+ * Suggest a natural 2-minute micro-lever shrunk down from the user's current daily lever.
+ * @param {string} [currentLever='']
+ * @param {string} [locale=detectBrowserLocale()]
+ * @returns {string}
+ */
+export function suggestSmallerLever(currentLever = '', locale = detectBrowserLocale()) {
+  const lang = locale && locale !== 'auto' ? normalizeLocale(locale) : detectBrowserLocale();
+  const trimmed = String(currentLever ?? '').trim();
+
+  if (lang === 'zh') {
+    if (!trimmed) {
+      return t(lang, 'leverShrinkDefault');
+    }
+    if (/(?:2\s*分钟|1\s*行|1\s*句|看一眼)/.test(trimmed)) {
+      return trimmed;
+    }
+    const shortened = trimmed
+      .replace(/\d+\s*(?:分钟|min)/gi, t(lang, 'leverShrinkMinutes'))
+      .replace(/\d+\s*(?:页|行|个|条|字)/g, (match) => {
+        const unit = match.slice(-1);
+        return unit === '字'
+          ? t(lang, 'leverShrinkWordCount')
+          : t(lang, 'leverShrinkSingleUnit', { unit });
+      });
+    if (shortened !== trimmed) {
+      return shortened;
+    }
+    return t(lang, 'leverShrinkWrap', { lever: trimmed });
+  }
+
+  if (!trimmed) {
+    return t(lang, 'leverShrinkDefault');
+  }
+  if (/\b(?:2\s*min|2-minute|1\s*line|glance)\b/i.test(trimmed)) {
+    return trimmed;
+  }
+  const shortened = trimmed
+    .replace(/\b\d+\s*(?:minutes?|mins?)\b/gi, t(lang, 'leverShrinkMinutes'))
+    .replace(/\b\d+\s*(pages?|lines?|items?|words?|bullets?)\b/gi, (_, unit) => {
+      const singular = unit.toLowerCase().endsWith('s') ? unit.slice(0, -1) : unit;
+      return singular === 'word'
+        ? t(lang, 'leverShrinkWordCount')
+        : t(lang, 'leverShrinkSingleUnit', { unit: singular });
+    });
+  if (shortened !== trimmed) {
+    return shortened;
+  }
+  const lowerFirst = trimmed.charAt(0).toLowerCase() + trimmed.slice(1);
+  return t(lang, 'leverShrinkWrap', { lever: lowerFirst });
+}
+
+/**
+ * Evaluate deterministic on-demand pruning rules 1-3 subject to a 5-calendar-day lock.
  * @param {Object} params
  * @param {Array<Object>} [params.checkInLogs]
  * @param {Record<string, Object>|Array<Object>} [params.dailyNotes]
  * @param {Object} [params.memoryDigest]
  * @param {string} [params.todayDate]
+ * @param {string} [params.locale]
+ * @param {Record<string, any>} [params.globalScope]
  * @returns {{ shouldPrune: boolean, triggerId: 'avoidance_streak'|'firefighting_squeeze'|'patch_friction'|null, reasonSummary: string }}
  */
 export function evaluatePruningNeed({
@@ -136,7 +193,11 @@ export function evaluatePruningNeed({
   dailyNotes = {},
   memoryDigest = {},
   todayDate = getLocalToday(),
+  locale,
+  globalScope = globalThis,
 } = {}) {
+  const lang =
+    locale && locale !== 'auto' ? normalizeLocale(locale) : detectBrowserLocale(globalScope);
   const lastPruningDate = memoryDigest?.lastPruningDate || null;
   if (lastPruningDate) {
     const daysSinceLast = daysBetweenPlainDates(lastPruningDate, todayDate);
@@ -169,7 +230,7 @@ export function evaluatePruningNeed({
       return {
         shouldPrune: true,
         triggerId: 'avoidance_streak',
-        reasonSummary: '最近 3 个活跃日卡住或走神占比偏高',
+        reasonSummary: t(lang, 'matcherReasonAvoidanceStreak'),
       };
     }
   }
@@ -184,7 +245,7 @@ export function evaluatePruningNeed({
       return {
         shouldPrune: true,
         triggerId: 'firefighting_squeeze',
-        reasonSummary: '最近 4 个活跃日持续救火且心愿零推进',
+        reasonSummary: t(lang, 'matcherReasonFirefightingSqueeze'),
       };
     }
   }
@@ -209,7 +270,7 @@ export function evaluatePruningNeed({
       return {
         shouldPrune: true,
         triggerId: 'patch_friction',
-        reasonSummary: '连续 2 次收下明日微补丁后次日均未推进',
+        reasonSummary: t(lang, 'matcherReasonPatchFriction'),
       };
     }
   }
@@ -217,14 +278,14 @@ export function evaluatePruningNeed({
   return { shouldPrune: false, triggerId: null, reasonSummary: '' };
 }
 
-function interpolateTemplate(template, vision) {
+function interpolateTemplate(template, vision, fallbackVision) {
   if (typeof template !== 'string') return '';
-  return template.replaceAll('{vision}', vision || '这颗心愿');
+  return template.replaceAll('{vision}', vision || fallbackVision);
 }
 
 /**
  * Build a local DailyNoteRecord (regular folded wish card or pruning repair card)
- * purely from the supplied voicePack asset object.
+ * purely from the supplied or locale-resolved voicePack asset object.
  * @param {Object} params
  * @returns {{ noteRecord: Object, updatedRecentCardIds: string[] }}
  */
@@ -237,12 +298,30 @@ export function buildLocalDailyNote({
   voicePack,
   dayNumber,
   randomFn = Math.random,
+  locale,
+  globalScope = globalThis,
 } = {}) {
+  const lang =
+    locale && locale !== 'auto'
+      ? normalizeLocale(locale)
+      : typeof voicePack?.locale === 'string' && voicePack.locale.trim()
+        ? normalizeLocale(voicePack.locale)
+        : detectBrowserLocale(globalScope);
+  const resolvedPack =
+    voicePack || getVoicePack(seedProfile?.voicePack || DEFAULT_VOICE_PACK_ID, lang);
+
   const todayPrimaryLogs = (checkInLogs || []).filter(
     (l) => l && l.date === todayDate && !l.isBonusLog
   );
   const archetypeId = classifyTodayArchetype(todayPrimaryLogs);
-  const pruning = evaluatePruningNeed({ checkInLogs, dailyNotes, memoryDigest, todayDate });
+  const pruning = evaluatePruningNeed({
+    checkInLogs,
+    dailyNotes,
+    memoryDigest,
+    todayDate,
+    locale: lang,
+    globalScope,
+  });
   const recentCardIds = Array.isArray(memoryDigest?.recentCardIds)
     ? memoryDigest.recentCardIds.slice(-RECENT_CARD_LIMIT)
     : [];
@@ -256,9 +335,10 @@ export function buildLocalDailyNote({
           1
         );
 
-  if (pruning.shouldPrune && pruning.triggerId && voicePack?.pruningCards?.[pruning.triggerId]) {
-    const pCard = voicePack.pruningCards[pruning.triggerId];
-    const vision = seedProfile?.vision || '这颗心愿';
+  if (pruning.shouldPrune && pruning.triggerId && resolvedPack?.pruningCards?.[pruning.triggerId]) {
+    const pCard = resolvedPack.pruningCards[pruning.triggerId];
+    const fallbackVision = t(lang, 'matcherFallbackVision');
+    const vision = seedProfile?.vision || fallbackVision;
     return {
       noteRecord: {
         date: todayDate,
@@ -267,10 +347,10 @@ export function buildLocalDailyNote({
         triggerId: pruning.triggerId,
         archetypeId,
         sourceMode: 'local',
-        aphorism: interpolateTemplate(pCard.aphorism, vision),
-        subNote: interpolateTemplate(pCard.subNote, vision),
-        reflection: interpolateTemplate(pCard.reflectionTemplate, vision),
-        microPatch: pCard.shrinkHint || seedProfile?.dailyLever || '',
+        aphorism: interpolateTemplate(pCard.aphorism, vision, fallbackVision),
+        subNote: interpolateTemplate(pCard.subNote, vision, fallbackVision),
+        reflection: interpolateTemplate(pCard.reflectionTemplate, vision, fallbackVision),
+        microPatch: pCard.shrinkHint || suggestSmallerLever(seedProfile?.dailyLever, lang),
         shrinkHint: pCard.shrinkHint || '',
         rescheduleHint: pCard.rescheduleHint || '',
         replantHint: pCard.replantHint || '',
@@ -282,8 +362,8 @@ export function buildLocalDailyNote({
   }
 
   const pool =
-    voicePack?.dailyCards?.[archetypeId] ||
-    voicePack?.dailyCards?.[ARCHETYPE_FALLBACK] ||
+    resolvedPack?.dailyCards?.[archetypeId] ||
+    resolvedPack?.dailyCards?.[ARCHETYPE_FALLBACK] ||
     [];
   const { card, updatedRecentCardIds } = selectNonRepeatingCard(pool, recentCardIds, randomFn);
 

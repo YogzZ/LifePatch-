@@ -1,11 +1,12 @@
 /**
- * LifePatch v1 VoicePack: desk-buddy (通透冷幽默 · 办公桌搭子)
+ * LifePatch v1 VoicePack: desk-buddy (Simplified Chinese edition)
  * Pure data module — zero DOM dependencies so it runs identically
  * in Service Worker, Popup, and Node.js unit tests.
  */
 
 export const DESK_BUDDY_PACK = {
   id: 'desk-buddy',
+  locale: 'zh',
   name: '通透冷幽默 · 办公桌搭子',
   tagline: '清醒克制、略带冷幽默的工位旁老友',
   available: true,
